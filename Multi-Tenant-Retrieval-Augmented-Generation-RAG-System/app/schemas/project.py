@@ -23,6 +23,7 @@ class ProjectResponse(ProjectBase):
     id: UUID
     tenant_id: UUID
     owner_id: Optional[UUID] = None
+    publishable_key: str = Field(..., description="Public project key for SDK/client identification")
     is_active: bool
     created_at: datetime
     updated_at: datetime

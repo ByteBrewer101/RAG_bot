@@ -41,9 +41,9 @@ def create_tables():
         logger.info("All database tables created successfully")
 
         # Ensure projects table has required columns (schema drift fix for
-        # databases created before the Project model was added). SQLite and
-        # PostgreSQL both support checking information_schema.
+        # databases created before the Project model was added).
         _ensure_projects_table_columns()
+        _ensure_project_publishable_keys()
 
     except Exception as e:
         logger.error(f"Table creation failed: {e}")
@@ -128,6 +128,61 @@ def _ensure_projects_table_columns():
                 logger.info(
                     f"Added missing column '{column_name}' to {table_name} table"
                 )
+
+
+def _ensure_project_publishable_keys():
+    """
+    Ensure projects.publishable_key exists, is backfilled, unique, and non-null.
+    """
+    import secrets
+
+    with engine.connect() as conn:
+        column_exists = conn.execute(
+            text(
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_name = :tbl AND column_name = :col"
+            ),
+            {"tbl": "projects", "col": "publishable_key"},
+        ).scalar()
+
+        if not column_exists:
+            conn.execute(text("ALTER TABLE projects ADD COLUMN publishable_key VARCHAR(128)"))
+            conn.commit()
+            logger.info("Added missing column 'publishable_key' to projects table")
+
+        rows = conn.execute(
+            text("SELECT id FROM projects WHERE publishable_key IS NULL OR publishable_key = ''")
+        ).fetchall()
+        for row in rows:
+            for _ in range(5):
+                key = f"pk_live_{secrets.token_urlsafe(32)}"
+                exists = conn.execute(
+                    text("SELECT 1 FROM projects WHERE publishable_key = :key"),
+                    {"key": key},
+                ).scalar()
+                if exists:
+                    continue
+                conn.execute(
+                    text("UPDATE projects SET publishable_key = :key WHERE id = :id"),
+                    {"key": key, "id": row[0]},
+                )
+                conn.commit()
+                break
+            else:
+                raise RuntimeError("Failed to backfill a unique publishable key for project")
+
+        conn.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_projects_publishable_key "
+                "ON projects (publishable_key)"
+            )
+        )
+        conn.commit()
+
+        conn.execute(
+            text("ALTER TABLE projects ALTER COLUMN publishable_key SET NOT NULL")
+        )
+        conn.commit()
 
 
 def drop_tables():

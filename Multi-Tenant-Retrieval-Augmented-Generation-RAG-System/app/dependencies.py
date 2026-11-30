@@ -7,7 +7,8 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.tenant import TenantUser, Tenant
+from app.models.project import Project
+from app.models.tenant import Tenant, TenantUser
 from app.services.auth_service import AuthService
 from app.services.tenant_service import TenantService
 from app.services.document_service import DocumentService
@@ -168,6 +169,44 @@ async def resolve_tenant_from_subdomain(
     return tenant
 
 
+# SDK dependencies
+async def get_sdk_project(
+    x_publishable_key: Optional[str] = Header(None, alias="X-Publishable-Key"),
+    db: Session = Depends(get_db),
+    project_service: ProjectService = Depends(get_project_service),
+) -> Project:
+    """
+    Resolve an active project from the X-Publishable-Key header for SDK requests.
+    """
+    if not x_publishable_key:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="X-Publishable-Key header missing",
+        )
+
+    project = project_service.get_project_by_publishable_key(db, x_publishable_key)
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid publishable key",
+        )
+
+    if not project.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Project is not active",
+        )
+
+    tenant = db.query(Tenant).filter(Tenant.id == project.tenant_id).first()
+    if not tenant or not tenant.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Tenant is not active",
+        )
+
+    return project
+
+
 # Role-based access dependencies
 def require_admin_role(
     current_user: TenantUser = Depends(get_current_active_user)
@@ -246,3 +285,4 @@ DatabaseDep = Annotated[Session, Depends(get_db)]
 
 # Service dependency aliases
 ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]
+SdkProjectDep = Annotated[Project, Depends(get_sdk_project)]

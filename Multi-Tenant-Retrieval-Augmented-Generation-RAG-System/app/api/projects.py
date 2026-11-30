@@ -103,3 +103,36 @@ async def get_project_info(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to get project info"
         )
+
+
+@router.patch(
+    "/{project_id}/rotate-key",
+    response_model=ProjectResponse,
+    tags=["Project handler"],
+)
+async def rotate_project_publishable_key(
+    project_id: str,
+    current_user: TenantUserDep,
+    current_tenant: CurrentTenantDep,
+    db: DatabaseDep,
+    project_service: ProjectServiceDep,
+) -> ProjectResponse:
+    """
+    Invalidate the current publishable key and generate a new one.
+    """
+    project_id = _validate_project_id(project_id)
+    try:
+        project = project_service.rotate_publishable_key(
+            db=db,
+            project_id=project_id,
+            tenant_id=str(current_tenant.id),
+        )
+        return ProjectResponse.model_validate(project)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to rotate project publishable key: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to rotate project publishable key",
+        )

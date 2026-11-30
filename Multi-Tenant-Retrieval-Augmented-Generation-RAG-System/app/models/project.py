@@ -21,6 +21,7 @@ class Project(Base):
     # Project Info
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
+    publishable_key = Column(String(128), nullable=False, unique=True, index=True)
     is_active = Column(Boolean, default=True, index=True)
 
     # Metadata

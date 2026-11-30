@@ -1,0 +1,128 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.convox-sdk {
+  --convox-background: 0 0% 100%;
+  --convox-foreground: 222.2 84% 4.9%;
+  --convox-card: 0 0% 100%;
+  --convox-card-foreground: 222.2 84% 4.9%;
+  --convox-primary: 222.2 47.4% 11.2%;
+  --convox-primary-foreground: 210 40% 98%;
+  --convox-secondary: 210 40% 96.1%;
+  --convox-secondary-foreground: 222.2 47.4% 11.2%;
+  --convox-muted: 210 40% 96.1%;
+  --convox-muted-foreground: 215.4 16.3% 46.9%;
+  --convox-accent: 210 40% 96.1%;
+  --convox-accent-foreground: 222.2 47.4% 11.2%;
+  --convox-destructive: 0 72% 51%;
+  --convox-destructive-foreground: 210 40% 98%;
+  --convox-border: 214.3 31.8% 91.4%;
+  --convox-input: 214.3 31.8% 91.4%;
+  --convox-ring: 215.4 16.3% 46.9%;
+  --convox-radius: 0.75rem;
+
+  color: hsl(var(--convox-foreground));
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.convox-sdk.convox-dark {
+  --convox-background: 222.2 84% 4.9%;
+  --convox-foreground: 210 40% 98%;
+  --convox-card: 222.2 47.4% 11.2%;
+  --convox-card-foreground: 210 40% 98%;
+  --convox-primary: 210 40% 98%;
+  --convox-primary-foreground: 222.2 47.4% 11.2%;
+  --convox-secondary: 217.2 32.6% 17.5%;
+  --convox-secondary-foreground: 210 40% 98%;
+  --convox-muted: 217.2 32.6% 17.5%;
+  --convox-muted-foreground: 215 20.2% 65.1%;
+  --convox-accent: 217.2 32.6% 17.5%;
+  --convox-accent-foreground: 210 40% 98%;
+  --convox-destructive: 0 62.8% 45%;
+  --convox-destructive-foreground: 210 40% 98%;
+  --convox-border: 217.2 32.6% 17.5%;
+  --convox-input: 217.2 32.6% 17.5%;
+  --convox-ring: 212.7 26.8% 83.9%;
+}
+
+.convox-sdk *,
+.convox-sdk *::before,
+.convox-sdk *::after {
+  box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
+  border-color: hsl(var(--convox-border));
+}
+
+.convox-sdk button,
+.convox-sdk input,
+.convox-sdk textarea,
+.convox-sdk select {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.convox-sdk button,
+.convox-sdk [role="button"] {
+  cursor: pointer;
+}
+
+.convox-sdk button:disabled,
+.convox-sdk input:disabled,
+.convox-sdk textarea:disabled {
+  cursor: default;
+}
+
+.convox-sdk img,
+.convox-sdk svg,
+.convox-sdk video,
+.convox-sdk canvas {
+  display: block;
+  max-width: 100%;
+}
+
+.convox-sdk p,
+.convox-sdk h1,
+.convox-sdk h2,
+.convox-sdk h3,
+.convox-sdk h4,
+.convox-sdk h5,
+.convox-sdk h6 {
+  margin: 0;
+}
+
+.convox-sdk.convox-widget-root {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .convox-sdk.convox-widget-root {
+    right: 1.5rem;
+    bottom: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .convox-sdk *,
+  .convox-sdk *::before,
+  .convox-sdk *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

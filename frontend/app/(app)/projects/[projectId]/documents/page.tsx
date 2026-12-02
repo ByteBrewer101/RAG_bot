@@ -1,37 +1,40 @@
-import { notFound } from "next/navigation";
-import { AppTopbar } from "@/components/layout/app-topbar";
+"use client";
+
+import { useParams } from "next/navigation";
 import { ManageDocumentsPanel } from "@/components/projects/manage-documents-panel";
 import { BlurFadeSection } from "@/components/motion/blur-fade-section";
-import { getProjectById, getDocumentsByProject, demoProjects } from "@/lib/demo-data";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useProject } from "@/hooks/use-projects";
 
-export function generateStaticParams() {
-  return demoProjects.map((p) => ({ projectId: p.id }));
-}
+export default function ProjectDocumentsPage() {
+  const params = useParams<{ projectId: string }>();
+  const projectId = typeof params?.projectId === "string" ? params.projectId : "";
+  const { project, isLoading, error } = useProject(projectId);
 
-export default async function ProjectDocumentsPage({
-  params,
-}: {
-  params: Promise<{ projectId: string }>;
-}) {
-  const { projectId } = await params;
-  const project = getProjectById(projectId);
-  if (!project) notFound();
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="space-y-3">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-4 w-96 max-w-full" />
+        </div>
+        <Skeleton className="h-64 rounded-xl" />
+      </div>
+    );
+  }
 
-  const documents = getDocumentsByProject(project.id);
+  if (error || !project) {
+    return (
+      <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        {error || "Project not found."}
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <BlurFadeSection index={0}>
-        <AppTopbar
-          eyebrow={project.name}
-          title="Manage documents"
-          description="Upload, review, and remove documents for this project."
-        />
-      </BlurFadeSection>
-
-      <BlurFadeSection index={1}>
-        <ManageDocumentsPanel project={project} documents={documents} />
-      </BlurFadeSection>
-    </div>
+    <BlurFadeSection index={0}>
+      <ManageDocumentsPanel project={project} documents={[]} />
+    </BlurFadeSection>
   );
 }

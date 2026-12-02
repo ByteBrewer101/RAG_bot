@@ -218,22 +218,48 @@ class DocumentService:
             word_count = len(text_content.split())
             document.word_count = word_count
             
+            # Resolve project embedding configuration
+            project = db.query(Project).filter(
+                and_(Project.id == document.project_id, Project.tenant_id == tenant_id)
+            ).first()
+            if not project:
+                document.status = "failed"
+                db.commit()
+                logger.error(f"Project {document.project_id} not found for document {document_id}")
+                return False
+
+            embedding_model = project.embedding_model or settings.embedding_model
+            embedding_dimension = self.embedding_service.get_embedding_dimension(model_name=embedding_model)
+            collection_name = self.vector_service.get_project_collection_name(str(project.id))
+
+            collection_ok = await self.vector_service.init_collection(
+                collection_name=collection_name,
+                embedding_dimension=embedding_dimension,
+            )
+            if not collection_ok:
+                document.status = "failed"
+                db.commit()
+                logger.error(f"Failed to initialize vector collection {collection_name} for project {project.id}")
+                return False
+
             # Create text chunks
             chunks = self.embedding_service.chunk_text_for_embedding(
                 text_content,
                 max_chunk_size=512,
                 overlap_size=50
             )
-            
-            # Generate embeddings for chunks
-            embedded_chunks = await self.embedding_service.embed_document_chunks(chunks)
-            
+
+            # Generate embeddings for chunks using project embedding model
+            embedded_chunks = await self.embedding_service.embed_document_chunks(
+                chunks,
+                model_name=embedding_model,
+            )
+
             # Store chunks in database and vector store
             vector_documents = []
             chunk_records = []
-            
+
             for chunk_data in embedded_chunks:
-                # Create database record
                 chunk_record = DocumentChunk(
                     document_id=document.id,
                     tenant_id=tenant_id,
@@ -244,50 +270,53 @@ class DocumentService:
                     start_char=chunk_data["start_char"],
                     end_char=chunk_data["end_char"],
                     vector_id=str(uuid.uuid4()),
-                    embedding_model=chunk_data["embedding_model"],
-                    embedding_dimension=chunk_data["embedding_dimension"]
+                    embedding_model=chunk_data.get("embedding_model", embedding_model),
+                    embedding_dimension=chunk_data.get("embedding_dimension", embedding_dimension)
                 )
-                
+
                 chunk_records.append(chunk_record)
-                
-                # Prepare for vector store
+
                 vector_doc = {
                     "document_id": str(document.id),
+                    "project_id": str(document.project_id),
                     "chunk_id": str(chunk_record.id),
                     "text": chunk_data["text"],
                     "embedding": chunk_data["embedding"],
-                    "source": document.original_filename,  # Add source field
+                    "source": document.original_filename,
                     "page_number": chunk_data.get("page_number"),
+                    "chunk_index": chunk_data["chunk_index"],
                     "metadata": {
                         "filename": document.original_filename,
                         "content_type": document.content_type,
                         "chunk_index": chunk_data["chunk_index"],
                         "start_char": chunk_data["start_char"],
-                        "end_char": chunk_data["end_char"]
+                        "end_char": chunk_data["end_char"],
+                        "project_id": str(document.project_id),
                     }
                 }
                 vector_documents.append(vector_doc)
-            
-            # Store chunks in database
+
             db.add_all(chunk_records)
-            
-            # Store in vector database
+
             success = await self.vector_service.add_documents(
                 tenant_id=tenant_id,
-                documents=vector_documents
+                documents=vector_documents,
+                collection_name=collection_name,
             )
-            
+
             if success:
-                # Update document status
                 document.status = "processed"
                 document.total_chunks = len(chunks)
                 document.processed_chunks = len(chunks)
-                document.collection_name = self.vector_service.default_collection
-                document.embedding_model = embedded_chunks[0]["embedding_model"]
-                
+                document.collection_name = collection_name
+                document.embedding_model = embedding_model
+
                 db.commit()
-                
-                logger.info(f"Document {document_id} processed successfully with {len(chunks)} chunks")
+
+                logger.info(
+                    "Document %s processed successfully with %s chunks (project=%s, model=%s, collection=%s)",
+                    document_id, len(chunks), project.id, embedding_model, collection_name
+                )
                 return True
             else:
                 document.status = "failed"
@@ -322,7 +351,14 @@ class DocumentService:
                 return False
             
             # Delete from vector store
-            await self.vector_service.delete_document(tenant_id, str(document_id))
+            collection_name = document.collection_name
+            if not collection_name and document.project_id:
+                collection_name = self.vector_service.get_project_collection_name(str(document.project_id))
+            await self.vector_service.delete_document(
+                tenant_id,
+                str(document_id),
+                collection_name=collection_name,
+            )
             
             # Delete file from disk
             if os.path.exists(document.file_path):

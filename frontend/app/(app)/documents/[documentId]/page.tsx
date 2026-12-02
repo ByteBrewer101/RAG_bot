@@ -3,7 +3,6 @@ import { ArrowLeft, FileText, Layers3 } from "lucide-react";
 import { Link } from "@/components/ui/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AppTopbar } from "@/components/layout/app-topbar";
 import { DocumentStatusBadge } from "@/components/documents/document-status";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,12 +26,13 @@ export default async function DocumentDetailPage({
   return (
     <div className="space-y-6">
       <BlurFadeSection index={0}>
-        <AppTopbar
-          eyebrow={doc.projectName}
-          title={doc.name}
-          description={detail?.summary ?? "Document details and chunk previews for retrieval."}
-          actions={<Link href="/documents"><Button variant="outline" className="gap-2 border-border/70 bg-background/40"><ArrowLeft className="h-4 w-4" /> All documents</Button></Link>}
-        />
+        <div className="flex items-center justify-between gap-3">
+          <Link href="/documents">
+            <Button variant="outline" className="gap-2 border-border/70 bg-background/40">
+              <ArrowLeft className="h-4 w-4" /> All documents
+            </Button>
+          </Link>
+        </div>
       </BlurFadeSection>
 
       <BlurFadeSection index={1}>

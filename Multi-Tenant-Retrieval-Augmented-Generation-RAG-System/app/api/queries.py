@@ -15,7 +15,7 @@ from app.schemas.query import (
 )
 from app.dependencies import (
     CurrentUserDep, CurrentTenantDep, DatabaseDep,
-    VectorServiceDep, LLMServiceDep, EmbeddingServiceDep
+    VectorServiceDep, LLMServiceDep, EmbeddingServiceDep, ProjectServiceDep
 )
 from app.models.query import Query, QueryResponse as QueryResponseModel
 
@@ -28,18 +28,21 @@ router = APIRouter(prefix="/queries", tags=["Queries & RAG"])
 async def debug_vector_status(
     current_user: CurrentUserDep,
     current_tenant: CurrentTenantDep,
-    vector_service: VectorServiceDep
+    vector_service: VectorServiceDep,
+    project_service: ProjectServiceDep,
+    db: DatabaseDep,
+    project_id: str,
 ):
     """
-    Debug endpoint to check vector store status
+    Debug endpoint to check vector store status for a project
     """
     try:
-        # Check collection status
-        collection_exists = await vector_service.init_collection()
+        project = project_service.get_project_or_404(db=db, project_id=project_id, tenant_id=str(current_tenant.id))
+        collection_name = vector_service.get_project_collection_name(str(project.id))
+        collection_exists = await vector_service.init_collection(collection_name=collection_name)
         
         # Get collection info
-        from qdrant_client.http import models
-        collection_info = await vector_service.async_client.get_collection("multi_tenant_documents")
+        collection_info = await vector_service.async_client.get_collection(collection_name)
         
         # Count documents for this tenant
         from qdrant_client.http.models import Filter, FieldCondition, MatchValue
@@ -54,7 +57,7 @@ async def debug_vector_status(
         
         # Get document count
         scroll_result = await vector_service.async_client.scroll(
-            collection_name="multi_tenant_documents",
+            collection_name=collection_name,
             scroll_filter=search_filter,
             limit=1000,
             with_payload=True,
@@ -89,20 +92,30 @@ async def debug_vector_status(
 
 @router.get("/debug/search-test")
 async def debug_search_test(
+    project_id: str,
     query: str = "test",
     max_chunks: int = 5,
     score_threshold: float = 0.3,
     current_user: CurrentUserDep = None,
     current_tenant: CurrentTenantDep = None,
+    db: DatabaseDep = None,
     vector_service: VectorServiceDep = None,
-    embedding_service: EmbeddingServiceDep = None
+    embedding_service: EmbeddingServiceDep = None,
+    project_service: ProjectServiceDep = None,
 ):
     """
     Debug endpoint to test search functionality
     """
     try:
+        project = project_service.get_project_or_404(db=db, project_id=project_id, tenant_id=str(current_tenant.id))
+        collection_name = vector_service.get_project_collection_name(str(project.id))
+        await vector_service.init_collection(
+            collection_name=collection_name,
+            embedding_dimension=embedding_service.get_embedding_dimension(model_name=project.embedding_model),
+        )
+
         # Generate embedding for the query
-        query_embedding = await embedding_service.embed_text(query)
+        query_embedding = await embedding_service.embed_text(query, model_name=project.embedding_model)
         
         # Perform search
         search_results = await vector_service.search_documents(
@@ -110,7 +123,8 @@ async def debug_search_test(
             query_embedding=query_embedding,
             limit=max_chunks,
             score_threshold=score_threshold,
-            filter_conditions=None
+            filter_conditions={"project_id": str(project.id)},
+            collection_name=collection_name,
         )
         
         return {
@@ -140,7 +154,8 @@ async def generate_rag_response(
     db: DatabaseDep,
     vector_service: VectorServiceDep,
     llm_service: LLMServiceDep,
-    embedding_service: EmbeddingServiceDep
+    embedding_service: EmbeddingServiceDep,
+    project_service: ProjectServiceDep,
 ):
     """
     Generate RAG response with retrieved context
@@ -148,14 +163,29 @@ async def generate_rag_response(
     start_time = time.time()
     
     try:
-        # Generate query embedding
-        query_embedding = await embedding_service.embed_text(rag_request.query)
+        project = project_service.get_project_or_404(
+            db=db,
+            project_id=str(rag_request.project_id),
+            tenant_id=str(current_tenant.id),
+        )
+        if not project.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Project is not active")
+
+        collection_name = vector_service.get_project_collection_name(str(project.id))
+        embedding_dimension = embedding_service.get_embedding_dimension(model_name=project.embedding_model)
+        await vector_service.init_collection(collection_name=collection_name, embedding_dimension=embedding_dimension)
+
+        # Generate query embedding using project embedding model
+        query_embedding = await embedding_service.embed_text(
+            rag_request.query,
+            model_name=project.embedding_model,
+        )
         
         # Build filter conditions for document retrieval
-        filter_conditions = {}
+        filter_conditions = {"project_id": str(project.id)}
         if rag_request.document_ids:
-            # Convert UUIDs to strings for filtering
-            filter_conditions["document_id"] = [str(doc_id) for doc_id in rag_request.document_ids]
+            # If multiple IDs are provided, vector service supports exact match; for now filter post-hoc.
+            pass
         
         # Retrieve relevant documents from vector store
         search_results = await vector_service.search_documents(
@@ -163,8 +193,13 @@ async def generate_rag_response(
             query_embedding=query_embedding,
             limit=rag_request.max_chunks,
             score_threshold=rag_request.score_threshold,
-            filter_conditions=filter_conditions
+            filter_conditions=filter_conditions,
+            collection_name=collection_name,
         )
+
+        if rag_request.document_ids:
+            allowed = {str(doc_id) for doc_id in rag_request.document_ids}
+            search_results = [r for r in search_results if str(r.get("document_id")) in allowed]
         
         # Format context documents
         context_documents = []
@@ -187,9 +222,9 @@ async def generate_rag_response(
         # Prepare context for LLM
         context_used = "\n\n".join(context_text_parts)
         
-        # Use tenant's LLM configuration if not specified
-        llm_provider = rag_request.llm_provider or current_tenant.llm_provider
-        llm_model = rag_request.llm_model or current_tenant.llm_model
+        # Use project's LLM configuration if not specified
+        llm_provider = rag_request.llm_provider or project.llm_provider
+        llm_model = rag_request.llm_model or project.llm_model
         
         # Generate LLM response
         llm_response = await llm_service.generate_rag_response(
@@ -224,7 +259,7 @@ async def generate_rag_response(
             estimated_cost=0.0,  # Would calculate based on provider pricing
             session_id=rag_request.session_id,
             conversation_turn=rag_request.conversation_turn,
-            query_metadata={"rag_request": rag_request.model_dump(mode='json')}
+            query_metadata={"rag_request": rag_request.model_dump(mode='json'), "project_id": str(project.id)}
         )
         
         db.add(query_record)
@@ -284,7 +319,7 @@ async def generate_rag_response(
                 query_type="rag",
                 processing_time_ms=(time.time() - start_time) * 1000,
                 status="failed",
-                query_metadata={"error": str(e), "rag_request": rag_request.model_dump(mode='json')}
+                query_metadata={"error": str(e), "rag_request": rag_request.model_dump(mode='json'), "project_id": str(rag_request.project_id)}
             )
             db.add(failed_query)
             db.commit()
@@ -305,22 +340,44 @@ async def generate_rag_response_stream(
     db: DatabaseDep,
     vector_service: VectorServiceDep,
     llm_service: LLMServiceDep,
-    embedding_service: EmbeddingServiceDep
+    embedding_service: EmbeddingServiceDep,
+    project_service: ProjectServiceDep,
 ):
     """
     Generate streaming RAG response
     """
     try:
-        # Generate query embedding
-        query_embedding = await embedding_service.embed_text(rag_request.query)
+        project = project_service.get_project_or_404(
+            db=db,
+            project_id=str(rag_request.project_id),
+            tenant_id=str(current_tenant.id),
+        )
+        if not project.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Project is not active")
+
+        collection_name = vector_service.get_project_collection_name(str(project.id))
+        embedding_dimension = embedding_service.get_embedding_dimension(model_name=project.embedding_model)
+        await vector_service.init_collection(collection_name=collection_name, embedding_dimension=embedding_dimension)
+
+        # Generate query embedding using project embedding model
+        query_embedding = await embedding_service.embed_text(
+            rag_request.query,
+            model_name=project.embedding_model,
+        )
         
         # Retrieve relevant documents
+        filter_conditions = {"project_id": str(project.id)}
         search_results = await vector_service.search_documents(
             tenant_id=str(current_tenant.id),
             query_embedding=query_embedding,
             limit=rag_request.max_chunks,
-            score_threshold=rag_request.score_threshold
+            score_threshold=rag_request.score_threshold,
+            filter_conditions=filter_conditions,
+            collection_name=collection_name,
         )
+        if rag_request.document_ids:
+            allowed = {str(doc_id) for doc_id in rag_request.document_ids}
+            search_results = [r for r in search_results if str(r.get("document_id")) in allowed]
         
         # Format context documents
         context_documents = [
@@ -337,9 +394,9 @@ async def generate_rag_response_stream(
             for result in search_results
         ]
         
-        # Use tenant's LLM configuration if not specified
-        llm_provider = rag_request.llm_provider or current_tenant.llm_provider
-        llm_model = rag_request.llm_model or current_tenant.llm_model
+        # Use project's LLM configuration if not specified
+        llm_provider = rag_request.llm_provider or project.llm_provider
+        llm_model = rag_request.llm_model or project.llm_model
         
         # Generate streaming response
         response_stream = await llm_service.generate_rag_response(

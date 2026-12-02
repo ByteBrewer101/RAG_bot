@@ -14,6 +14,8 @@ import {
   LayoutDashboard,
   Files,
   ArrowLeft,
+  LogOut,
+  MessageSquare,
 } from "lucide-react";
 import { Link } from "@/components/ui/link";
 import { Button } from "@/components/ui/button";
@@ -21,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { useUserSettings } from "@/components/providers/user-settings-provider";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useTheme } from "@/hooks/use-theme";
+import { useAuth } from "@/components/providers/auth-provider";
 
 const globalNavItems = [
   { href: "/dashboard", label: "Projects", icon: FolderKanban },
@@ -33,6 +36,7 @@ function getProjectNavItems(projectId: string) {
   return [
     { href: `/projects/${projectId}`, label: "Overview", icon: LayoutDashboard },
     { href: `/projects/${projectId}/documents`, label: "Manage documents", icon: Files },
+    { href: `/projects/${projectId}/preview`, label: "Preview project", icon: MessageSquare },
     { href: `/projects/${projectId}/settings`, label: "Project settings", icon: Settings },
   ];
 }
@@ -56,6 +60,18 @@ export function AppSidebar({ onOpenUserSettings }: AppSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const { isLight, toggleTheme } = useTheme();
   const { settings, initials } = useUserSettings();
+  const { session, isAuthenticated, logout } = useAuth();
+
+  const displayName = isAuthenticated ? session?.user.username || session?.user.email || settings.name : settings.name;
+  const displayRole = isAuthenticated ? session?.tenant.name || session?.user.role || settings.role : settings.role;
+  const displayInitials = isAuthenticated
+    ? (displayName || "U")
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? "")
+        .join("") || "U"
+    : initials;
 
   const projectMatch = pathname.match(/^\/projects\/([^/]+)/);
   const projectId = projectMatch?.[1];
@@ -149,17 +165,17 @@ export function AppSidebar({ onOpenUserSettings }: AppSidebarProps) {
               collapsed ? "justify-center p-0.5" : "flex-1 gap-2.5 px-1 py-1",
             )}
             aria-label="Open user settings"
-            title={collapsed ? settings.name : "User settings"}
+            title={collapsed ? displayName : "User settings"}
           >
             <Avatar className="size-8 shrink-0 border border-border/60">
               <AvatarFallback className="bg-muted text-xs font-semibold text-foreground">
-                {initials}
+                {displayInitials}
               </AvatarFallback>
             </Avatar>
             {!collapsed && (
               <div className="min-w-0 flex-1">
-                <div className="truncate font-medium text-foreground">{settings.name}</div>
-                <div className="truncate text-xs text-muted-foreground">{settings.role}</div>
+                <div className="truncate font-medium text-foreground">{displayName}</div>
+                <div className="truncate text-xs text-muted-foreground">{displayRole}</div>
               </div>
             )}
           </button>
@@ -179,6 +195,18 @@ export function AppSidebar({ onOpenUserSettings }: AppSidebarProps) {
               )}
             </span>
           </Button>
+          {isAuthenticated ? (
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={logout}
+              aria-label="Log out"
+              title="Log out"
+              className="h-8 w-8 shrink-0 rounded-full border-border/70 bg-card/35 text-muted-foreground hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
+          ) : null}
         </div>
       </div>
     </aside>

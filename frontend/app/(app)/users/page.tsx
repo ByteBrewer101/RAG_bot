@@ -1,5 +1,4 @@
 import { UserPlus, Mail } from "lucide-react";
-import { AppTopbar } from "@/components/layout/app-topbar";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,12 +18,11 @@ export default function UsersPage() {
   return (
     <div className="space-y-6">
       <BlurFadeSection index={0}>
-        <AppTopbar
-          eyebrow="Tenant"
-          title="Users"
-          description="Manage workspace members and access. Actions are demo-only."
-          actions={<Button className="gap-2 rounded-xl bg-[image:var(--gradient-primary)] text-[color:var(--primary-foreground)] hover:bg-[image:var(--gradient-primary-hover)]"><UserPlus className="h-4 w-4" /> Invite user</Button>}
-        />
+        <div className="flex justify-end">
+          <Button className="gap-2 rounded-xl bg-[image:var(--gradient-primary)] text-[color:var(--primary-foreground)] hover:bg-[image:var(--gradient-primary-hover)]">
+            <UserPlus className="h-4 w-4" /> Invite user
+          </Button>
+        </div>
       </BlurFadeSection>
 
       <BlurFadeSection index={1}>

@@ -15,7 +15,7 @@ from app.schemas.document import (
 )
 from app.dependencies import (
     CurrentUserDep, CurrentTenantDep, DatabaseDep,
-    DocumentServiceDep, VectorServiceDep, TenantServiceDep
+    DocumentServiceDep, VectorServiceDep, TenantServiceDep, ProjectServiceDep, EmbeddingServiceDep
 )
 from app.models.document import Document, DocumentChunk
 
@@ -330,34 +330,45 @@ async def search_documents(
     current_tenant: CurrentTenantDep,
     db: DatabaseDep,
     vector_service: VectorServiceDep,
-    embedding_service = None  # Will use dependency injection when we have it
+    project_service: ProjectServiceDep,
+    embedding_service: EmbeddingServiceDep,
 ):
     """
-    Search documents using vector similarity
+    Search documents using vector similarity (project-scoped)
     """
     try:
-        # Import embedding service here to avoid circular imports
-        from app.services.embedding_service import EmbeddingService
-        embedding_service = EmbeddingService()
+        project = project_service.get_project_or_404(
+            db=db,
+            project_id=str(search_request.project_id),
+            tenant_id=str(current_tenant.id),
+        )
+        if not project.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Project is not active")
+
+        collection_name = vector_service.get_project_collection_name(str(project.id))
+        embedding_dimension = embedding_service.get_embedding_dimension(model_name=project.embedding_model)
+        await vector_service.init_collection(collection_name=collection_name, embedding_dimension=embedding_dimension)
+
+        # Generate query embedding using project embedding model
+        query_embedding = await embedding_service.embed_text(
+            search_request.query,
+            model_name=project.embedding_model,
+        )
         
-        # Generate query embedding
-        query_embedding = await embedding_service.embed_text(search_request.query)
+        filter_conditions = {"project_id": str(project.id)}
         
-        # Build filter conditions
-        filter_conditions = {}
-        if search_request.document_ids:
-            # Note: This would need custom implementation in vector service
-            # for filtering by document IDs
-            pass
-        
-        # Search in vector store
         search_results = await vector_service.search_documents(
             tenant_id=str(current_tenant.id),
             query_embedding=query_embedding,
             limit=search_request.limit,
             score_threshold=search_request.score_threshold,
-            filter_conditions=filter_conditions
+            filter_conditions=filter_conditions,
+            collection_name=collection_name,
         )
+
+        if search_request.document_ids:
+            allowed = {str(doc_id) for doc_id in search_request.document_ids}
+            search_results = [r for r in search_results if str(r.get("document_id")) in allowed]
         
         # Format results
         formatted_results = [

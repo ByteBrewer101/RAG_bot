@@ -17,6 +17,7 @@ class QueryRequest(BaseModel):
 class RAGRequest(BaseModel):
     """Schema for RAG query request"""
     query: str = Field(..., min_length=1, max_length=1000)
+    project_id: UUID = Field(..., description="Project ID to query against")
     
     # Retrieval parameters
     max_chunks: int = Field(default=5, ge=1, le=20)
@@ -24,7 +25,7 @@ class RAGRequest(BaseModel):
     document_ids: Optional[List[UUID]] = None
     tags: Optional[List[str]] = None
     
-    # LLM parameters
+    # LLM parameters (override project defaults)
     llm_provider: Optional[str] = None
     llm_model: Optional[str] = None
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)

@@ -87,6 +87,7 @@ class DocumentChunkResponse(BaseModel):
 class DocumentSearchRequest(BaseModel):
     """Schema for document search request"""
     query: str
+    project_id: UUID = Field(..., description="Project ID to search within")
     limit: int = Field(default=10, ge=1, le=50)
     score_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
     document_ids: Optional[List[UUID]] = None

@@ -23,8 +23,6 @@ class TenantService:
         db: Session,
         name: str,
         subdomain: Optional[str] = None,
-        llm_provider: str = "openai",
-        llm_model: str = "gpt-3.5-turbo"
     ) -> Tenant:
         """
         Create a new tenant with configuration
@@ -44,8 +42,6 @@ class TenantService:
         tenant = Tenant(
             name=name,
             subdomain=subdomain,
-            llm_provider=llm_provider,
-            llm_model=llm_model,
             is_active=True
         )
         
@@ -132,8 +128,7 @@ class TenantService:
         
         # Update allowed fields
         allowed_fields = {
-            'name', 'subdomain', 'llm_provider', 'llm_model',
-            'embedding_model', 'max_documents', 'max_queries_per_day'
+            'name', 'subdomain', 'max_documents', 'max_queries_per_day', 'is_active'
         }
         
         for field, value in updates.items():
@@ -199,9 +194,6 @@ class TenantService:
             "created_at": tenant.created_at,
             "is_active": tenant.is_active,
             "configuration": {
-                "llm_provider": tenant.llm_provider,
-                "llm_model": tenant.llm_model,
-                "embedding_model": tenant.embedding_model,
                 "max_documents": tenant.max_documents,
                 "max_queries_per_day": tenant.max_queries_per_day
             }

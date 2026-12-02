@@ -14,10 +14,10 @@ import {
 } from "@/components/ui/dialog";
 import { UploadDropzoneDemo } from "@/components/documents/upload-dropzone-demo";
 import { DocumentStatusBadge } from "@/components/documents/document-status";
-import type { DemoDocument, DemoProject } from "@/lib/demo-data";
+import type { DemoDocument } from "@/lib/demo-data";
 
 type ManageDocumentsPanelProps = {
-  project: DemoProject;
+  project: { id: string; name: string };
   documents: DemoDocument[];
 };
 

@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Files,
   ArrowLeft,
+  MessageSquare,
 } from "lucide-react";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { Link } from "@/components/ui/link";
@@ -19,6 +20,7 @@ import { UserSettingsProvider, useUserSettings } from "@/components/providers/us
 import { UserSettingsDialog } from "@/components/layout/user-settings-dialog";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { useAuth } from "@/components/providers/auth-provider";
 
 const globalNavItems = [
   { href: "/dashboard", label: "Projects", icon: FolderKanban },
@@ -31,6 +33,7 @@ function getProjectNavItems(projectId: string) {
   return [
     { href: `/projects/${projectId}`, label: "Overview", icon: LayoutDashboard },
     { href: `/projects/${projectId}/documents`, label: "Manage documents", icon: Files },
+    { href: `/projects/${projectId}/preview`, label: "Preview project", icon: MessageSquare },
     { href: `/projects/${projectId}/settings`, label: "Project settings", icon: Settings },
   ];
 }
@@ -54,6 +57,17 @@ function getPageLabel(pathname: string, navItems: { href: string; label: string 
 
 function MobileUserButton({ onClick }: { onClick: () => void }) {
   const { initials, settings } = useUserSettings();
+  const { session, isAuthenticated } = useAuth();
+  const displayName = isAuthenticated ? session?.user.username || session?.user.email || settings.name : settings.name;
+  const displayInitials = isAuthenticated
+    ? (displayName || "U")
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? "")
+        .join("") || "U"
+    : initials;
+
   return (
     <Button
       variant="ghost"
@@ -64,10 +78,10 @@ function MobileUserButton({ onClick }: { onClick: () => void }) {
     >
       <Avatar className="h-7 w-7 border border-border/60">
         <AvatarFallback className="bg-muted/60 text-[11px] font-semibold text-foreground">
-          {initials}
+          {displayInitials}
         </AvatarFallback>
       </Avatar>
-      <span className="hidden max-w-28 truncate text-sm font-medium sm:inline">{settings.name}</span>
+      <span className="hidden max-w-28 truncate text-sm font-medium sm:inline">{displayName}</span>
     </Button>
   );
 }

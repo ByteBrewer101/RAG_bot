@@ -26,10 +26,6 @@ class OrganizationSignup(BaseModel):
     admin_email: EmailStr = Field(..., description="Admin user email")
     admin_username: str = Field(..., min_length=3, max_length=50, description="Admin username")
     admin_password: str = Field(..., min_length=8, description="Admin password")
-    
-    # Optional Configuration
-    llm_provider: str = Field(default="openai", description="LLM provider")
-    llm_model: str = Field(default="gpt-3.5-turbo", description="LLM model")
 
 
 class UserLogin(BaseModel):
@@ -79,19 +75,15 @@ class TenantCreate(BaseModel):
     """Schema for creating new tenant"""
     name: str = Field(..., min_length=2, max_length=255)
     subdomain: Optional[str] = Field(None, pattern=r"^[a-z0-9-]+$", max_length=63)
-    llm_provider: str = Field(default="openai")
-    llm_model: str = Field(default="gpy-4.1-nano")
 
 
 class TenantUpdate(BaseModel):
     """Schema for updating tenant"""
     name: Optional[str] = Field(None, min_length=2, max_length=255)
     subdomain: Optional[str] = Field(None, pattern=r"^[a-z0-9-]+$", max_length=63)
-    llm_provider: Optional[str] = None
-    llm_model: Optional[str] = None
-    embedding_model: Optional[str] = None
     max_documents: Optional[int] = Field(None, gt=0)
     max_queries_per_day: Optional[int] = Field(None, gt=0)
+    is_active: Optional[bool] = None
 
 
 class TenantResponse(BaseModel):
@@ -99,9 +91,6 @@ class TenantResponse(BaseModel):
     id: UUID
     name: str
     subdomain: Optional[str]
-    llm_provider: str
-    llm_model: str
-    embedding_model: str
     max_documents: int
     max_queries_per_day: int
     is_active: bool

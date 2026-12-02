@@ -83,10 +83,37 @@ app = FastAPI(
 )
 
 # Add CORS middleware
+def _build_cors_origins(allowed_hosts: list[str]) -> tuple[list[str], bool]:
+    if "*" in allowed_hosts:
+        # Browsers reject wildcard origins when credentials are enabled.
+        return ["*"], False
+
+    origins: list[str] = []
+    for host in allowed_hosts:
+        value = host.strip()
+        if not value:
+            continue
+        if value.startswith("http://") or value.startswith("https://"):
+            origins.append(value.rstrip("/"))
+            continue
+
+        # Treat bare host values as local/dev hosts and include common frontend ports.
+        origins.append(f"http://{value}")
+        origins.append(f"https://{value}")
+        if ":" not in value:
+            for port in (3000, 3001, 5173, 8080):
+                origins.append(f"http://{value}:{port}")
+
+    # Preserve order while deduplicating.
+    deduped = list(dict.fromkeys(origins))
+    return deduped, True
+
+
+cors_origins, cors_allow_credentials = _build_cors_origins(settings.allowed_hosts)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.allowed_hosts if settings.allowed_hosts != ["*"] else ["*"],
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=cors_allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )

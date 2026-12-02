@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type ThemeValue = "default" | "light";
 
@@ -26,17 +26,25 @@ export function applyTheme(next: ThemeValue) {
 
 export function useTheme() {
   const [theme, setThemeState] = useState<ThemeValue>("default");
+  const themeRef = useRef<ThemeValue>("default");
+
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
 
   useEffect(() => {
     const sync = () => {
       try {
         const stored = localStorage.getItem(THEME_KEY);
         if (stored === "light" || stored === "default") {
+          themeRef.current = stored;
           setThemeState(stored);
           return;
         }
       } catch {}
-      setThemeState(resolveTheme());
+      const resolved = resolveTheme();
+      themeRef.current = resolved;
+      setThemeState(resolved);
     };
 
     sync();
@@ -46,8 +54,13 @@ export function useTheme() {
     };
     const onThemeChange = (e: Event) => {
       const detail = (e as CustomEvent<ThemeValue>).detail;
-      if (detail === "light" || detail === "default") setThemeState(detail);
-      else sync();
+      if (detail === "light" || detail === "default") {
+        if (themeRef.current === detail) return;
+        themeRef.current = detail;
+        setThemeState(detail);
+      } else {
+        sync();
+      }
     };
 
     window.addEventListener("storage", onStorage);
@@ -59,15 +72,15 @@ export function useTheme() {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((current) => {
-      const next: ThemeValue = current === "light" ? "default" : "light";
-      applyTheme(next);
-      return next;
-    });
+    const next: ThemeValue = themeRef.current === "light" ? "default" : "light";
+    applyTheme(next);
+    themeRef.current = next;
+    setThemeState(next);
   }, []);
 
   const setTheme = useCallback((next: ThemeValue) => {
     applyTheme(next);
+    themeRef.current = next;
     setThemeState(next);
   }, []);
 

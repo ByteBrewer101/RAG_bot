@@ -44,6 +44,7 @@ def create_tables():
         # databases created before the Project model was added).
         _ensure_projects_table_columns()
         _ensure_project_publishable_keys()
+        _ensure_project_model_config()
 
     except Exception as e:
         logger.error(f"Table creation failed: {e}")
@@ -128,6 +129,67 @@ def _ensure_projects_table_columns():
                 logger.info(
                     f"Added missing column '{column_name}' to {table_name} table"
                 )
+
+
+def _ensure_project_model_config():
+    """
+    Ensure project-level model configuration columns exist and are backfilled.
+    """
+    columns = {
+        "llm_provider": "VARCHAR(50)",
+        "llm_model": "VARCHAR(100)",
+        "embedding_model": "VARCHAR(100)",
+    }
+    with engine.connect() as conn:
+        for column_name, column_type in columns.items():
+            exists = conn.execute(
+                text(
+                    "SELECT 1 FROM information_schema.columns "
+                    "WHERE table_name = :tbl AND column_name = :col"
+                ),
+                {"tbl": "projects", "col": column_name},
+            ).scalar()
+            if not exists:
+                conn.execute(text(f"ALTER TABLE projects ADD COLUMN {column_name} {column_type}"))
+                conn.commit()
+                logger.info(f"Added missing column '{column_name}' to projects table")
+
+        # Backfill from tenant config where possible.
+        conn.execute(
+            text(
+                """
+                UPDATE projects
+                SET
+                    llm_provider = COALESCE(projects.llm_provider, tenants.llm_provider, 'openai'),
+                    llm_model = COALESCE(projects.llm_model, tenants.llm_model, 'gpt-3.5-turbo'),
+                    embedding_model = COALESCE(projects.embedding_model, tenants.embedding_model, 'sentence-transformers/all-MiniLM-L6-v2')
+                FROM tenants
+                WHERE projects.tenant_id = tenants.id
+                  AND (projects.llm_provider IS NULL OR projects.llm_model IS NULL OR projects.embedding_model IS NULL)
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                UPDATE projects
+                SET
+                    llm_provider = COALESCE(llm_provider, 'openai'),
+                    llm_model = COALESCE(llm_model, 'gpt-3.5-turbo'),
+                    embedding_model = COALESCE(embedding_model, 'sentence-transformers/all-MiniLM-L6-v2')
+                WHERE llm_provider IS NULL OR llm_model IS NULL OR embedding_model IS NULL
+                """
+            )
+        )
+        conn.commit()
+
+        for column_name in columns:
+            try:
+                conn.execute(text(f"ALTER TABLE projects ALTER COLUMN {column_name} SET NOT NULL"))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                logger.debug(f"Could not set NOT NULL on projects.{column_name}", exc_info=True)
 
 
 def _ensure_project_publishable_keys():

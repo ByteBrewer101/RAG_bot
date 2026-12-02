@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Moon, Sun, UserRound, Palette, SlidersHorizontal, RotateCcw } from "lucide-react";
+import { Moon, Sun, UserRound, Palette, SlidersHorizontal, RotateCcw, LogOut } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -19,6 +19,7 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/hooks/use-theme";
 import { useUserSettings } from "@/components/providers/user-settings-provider";
+import { useAuth } from "@/components/providers/auth-provider";
 
 type UserSettingsDialogProps = {
   open: boolean;
@@ -48,6 +49,7 @@ function SettingsRow({
 export function UserSettingsDialog({ open, onOpenChange }: UserSettingsDialogProps) {
   const { isLight, toggleTheme, setTheme } = useTheme();
   const { settings, initials, updateProfile, updatePreferences, resetSettings } = useUserSettings();
+  const { isAuthenticated, logout } = useAuth();
   const [draft, setDraft] = React.useState(settings);
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -64,6 +66,11 @@ export function UserSettingsDialog({ open, onOpenChange }: UserSettingsDialogPro
       email: draft.email.trim() || settings.email,
       role: draft.role.trim() || settings.role,
     });
+  };
+
+  const handleLogout = () => {
+    onOpenChange(false);
+    logout();
   };
 
   return (
@@ -259,6 +266,19 @@ export function UserSettingsDialog({ open, onOpenChange }: UserSettingsDialogPro
                 </div>
               </TabsContent>
             </Tabs>
+
+            {isAuthenticated ? (
+              <>
+                <Separator className="my-5 bg-border/60" />
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-muted-foreground">Sign out of this session on this device.</p>
+                  <Button variant="outline" onClick={handleLogout} className="gap-2 border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive">
+                    <LogOut className="h-4 w-4" />
+                    Log out
+                  </Button>
+                </div>
+              </>
+            ) : null}
           </div>
         </div>
       </DialogContent>

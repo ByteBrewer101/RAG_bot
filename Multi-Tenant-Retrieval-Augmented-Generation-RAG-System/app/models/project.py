@@ -24,6 +24,11 @@ class Project(Base):
     publishable_key = Column(String(128), nullable=False, unique=True, index=True)
     is_active = Column(Boolean, default=True, index=True)
 
+    # Model Configuration (project-level)
+    llm_provider = Column(String(50), nullable=False, default="openai")
+    llm_model = Column(String(100), nullable=False, default="gpt-3.5-turbo")
+    embedding_model = Column(String(100), nullable=False, default="sentence-transformers/all-MiniLM-L6-v2")
+
     # Metadata
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

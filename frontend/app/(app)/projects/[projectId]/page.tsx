@@ -1,88 +1,107 @@
-import { notFound } from "next/navigation";
-import { Files, Database, MessageSquareText, CircleCheck } from "lucide-react";
-import { AppTopbar } from "@/components/layout/app-topbar";
-import { StatCard } from "@/components/dashboard/stat-card";
-import { BlurFadeSection } from "@/components/motion/blur-fade-section";
-import { getProjectById, getDocumentsByProject, demoProjects } from "@/lib/demo-data";
+"use client";
 
-export function generateStaticParams() {
-  return demoProjects.map((p) => ({ projectId: p.id }));
+import * as React from "react";
+import { useParams } from "next/navigation";
+import { Copy, Cpu, KeyRound } from "lucide-react";
+import { BlurFadeSection } from "@/components/motion/blur-fade-section";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useProject } from "@/hooks/use-projects";
+
+function ProjectDetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="space-y-3">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-8 w-72" />
+        <Skeleton className="h-4 w-full max-w-2xl" />
+      </div>
+      <Skeleton className="h-52 rounded-xl" />
+    </div>
+  );
 }
 
-export default async function ProjectDetailPage({
-  params,
-}: {
-  params: Promise<{ projectId: string }>;
-}) {
-  const { projectId } = await params;
-  const project = getProjectById(projectId);
-  if (!project) notFound();
+export default function ProjectDetailPage() {
+  const params = useParams<{ projectId: string }>();
+  const projectId = typeof params?.projectId === "string" ? params.projectId : "";
+  const { project, isLoading, error } = useProject(projectId);
+  const [copied, setCopied] = React.useState(false);
 
-  const documents = getDocumentsByProject(project.id);
-  const readyDocuments = documents.filter((doc) => doc.status === "ready").length;
+  async function handleCopyKey() {
+    if (!project?.publishable_key) return;
+    try {
+      await navigator.clipboard.writeText(project.publishable_key);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  if (isLoading) {
+    return <ProjectDetailSkeleton />;
+  }
+
+  if (error || !project) {
+    return (
+      <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        {error || "Project not found."}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <BlurFadeSection index={0}>
-        <AppTopbar
-          eyebrow="Project"
-          title={project.name}
-          description={project.description}
-        >
-          <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
-            <span className="rounded-full border border-border/60 bg-background/40 px-2.5 py-1 capitalize">
-              Status: {project.status}
-            </span>
-            <span className="rounded-full border border-border/60 bg-background/40 px-2.5 py-1">
-              Updated {project.updatedAt}
-            </span>
-            {project.tags.map((tag) => (
-              <span
-                key={tag}
-                className="rounded-full border border-border/60 bg-background/40 px-2.5 py-1"
-              >
-                {tag}
-              </span>
-            ))}
-          </div>
-        </AppTopbar>
-      </BlurFadeSection>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="border-border/60 bg-card/45 backdrop-blur-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <KeyRound className="h-4 w-4 text-[#f6ca83] light:text-[#8a6524]" />
+                Publishable key
+              </CardTitle>
+              <CardDescription>
+                Use this key for SDK or client-side project identification. Rotate it from Project settings if it is exposed.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="flex min-w-0 flex-1 items-center rounded-md border border-input bg-background/50 px-3 py-2 font-mono text-xs text-foreground sm:text-sm">
+                  <span className="truncate">{project.publishable_key}</span>
+                </div>
+                <Button type="button" variant="outline" onClick={handleCopyKey} className="gap-2 border-border/70 bg-background/40">
+                  <Copy className="h-4 w-4" />
+                  {copied ? "Copied" : "Copy key"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
 
-      <BlurFadeSection index={1}>
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label="Documents"
-            value={String(project.documentCount)}
-            delta={`${documents.length} in workspace`}
-            hint="Total project documents"
-            icon={Files}
-            trend="neutral"
-          />
-          <StatCard
-            label="Chunks created"
-            value={project.chunkCount.toLocaleString()}
-            delta="Searchable units"
-            hint="Across project documents"
-            icon={Database}
-            trend="up"
-          />
-          <StatCard
-            label="Queries received"
-            value={project.queryCount.toLocaleString()}
-            delta="Project scoped"
-            hint="Total chat queries"
-            icon={MessageSquareText}
-            trend="up"
-          />
-          <StatCard
-            label="Ready documents"
-            value={String(readyDocuments)}
-            delta={readyDocuments === documents.length && documents.length > 0 ? "All indexed" : "Indexing status"}
-            hint="Available for retrieval"
-            icon={CircleCheck}
-            trend={readyDocuments === documents.length && documents.length > 0 ? "up" : "neutral"}
-          />
-        </section>
+          <Card className="border-border/60 bg-card/45 backdrop-blur-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Cpu className="h-4 w-4 text-[#f6ca83] light:text-[#8a6524]" />
+                Model configuration
+              </CardTitle>
+              <CardDescription>Models configured for this project.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <div className="flex justify-between gap-4 border-b border-border/60 py-2">
+                <span className="text-muted-foreground">Chat provider</span>
+                <span className="font-medium text-foreground">{project.llm_provider}</span>
+              </div>
+              <div className="flex justify-between gap-4 border-b border-border/60 py-2">
+                <span className="text-muted-foreground">Chat model</span>
+                <span className="font-medium text-foreground">{project.llm_model}</span>
+              </div>
+              <div className="flex justify-between gap-4 py-2">
+                <span className="text-muted-foreground">Embedding model</span>
+                <span className="max-w-[60%] truncate font-mono text-xs text-foreground">{project.embedding_model}</span>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </BlurFadeSection>
     </div>
   );

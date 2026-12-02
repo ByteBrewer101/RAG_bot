@@ -1,58 +1,23 @@
-import type { DemoProject } from "@/lib/demo-data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { ProjectRegistryEntry } from "@/lib/projects/registry";
 
 type ProjectStatsChartsProps = {
-  projects: DemoProject[];
+  projects: ProjectRegistryEntry[];
 };
 
-function formatNumber(n: number) {
-  return n.toLocaleString();
+function formatDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Unknown";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-function BarRow({
-  label,
-  value,
-  max,
-  color,
-  sublabel,
-}: {
-  label: string;
-  value: number;
-  max: number;
-  color: string;
-  sublabel?: string;
-}) {
-  const pct = max > 0 ? Math.max((value / max) * 100, value > 0 ? 2 : 0) : 0;
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <span className="truncate text-muted-foreground">{label}</span>
-        <span className="shrink-0 font-medium text-foreground">
-          {formatNumber(value)}
-          {sublabel ? <span className="ml-1 text-xs font-normal text-muted-foreground">{sublabel}</span> : null}
-        </span>
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-secondary/60">
-        <div
-          className="h-full rounded-full transition-[width] duration-500"
-          style={{ width: `${pct}%`, backgroundColor: color }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function StatusDonut({ projects }: { projects: DemoProject[] }) {
-  const counts = {
-    active: projects.filter((p) => p.status === "active").length,
-    paused: projects.filter((p) => p.status === "paused").length,
-    draft: projects.filter((p) => p.status === "draft").length,
-  };
+function StatusDonut({ projects }: { projects: ProjectRegistryEntry[] }) {
+  const active = projects.filter((p) => p.is_active).length;
+  const inactive = projects.length - active;
   const total = projects.length || 1;
   const segments = [
-    { key: "active", label: "Active", count: counts.active, color: "#949d6a" },
-    { key: "paused", label: "Paused", count: counts.paused, color: "#f6ca83" },
-    { key: "draft", label: "Draft", count: counts.draft, color: "#6b7280" },
+    { key: "active", label: "Active", count: active, color: "#949d6a" },
+    { key: "inactive", label: "Inactive", count: inactive, color: "#6b7280" },
   ] as const;
 
   const radius = 42;
@@ -106,11 +71,11 @@ function StatusDonut({ projects }: { projects: DemoProject[] }) {
 }
 
 export function ProjectStatsCharts({ projects }: ProjectStatsChartsProps) {
-  const totalDocs = projects.reduce((s, p) => s + p.documentCount, 0);
-  const totalChunks = projects.reduce((s, p) => s + p.chunkCount, 0);
-  const totalQueries = projects.reduce((s, p) => s + p.queryCount, 0);
-  const maxQueries = Math.max(...projects.map((p) => p.queryCount), 1);
-  const maxDocs = Math.max(...projects.map((p) => p.documentCount), 1);
+  const active = projects.filter((p) => p.is_active).length;
+  const inactive = projects.length - active;
+  const recent = [...projects]
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+    .slice(0, 5);
 
   return (
     <div className="space-y-4">
@@ -121,16 +86,16 @@ export function ProjectStatsCharts({ projects }: ProjectStatsChartsProps) {
         <CardContent className="space-y-4">
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-xl border border-border/50 bg-background/30 p-3">
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Documents</p>
-              <p className="mt-1 text-xl font-semibold text-foreground">{formatNumber(totalDocs)}</p>
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Total</p>
+              <p className="mt-1 text-xl font-semibold text-foreground">{projects.length}</p>
             </div>
             <div className="rounded-xl border border-border/50 bg-background/30 p-3">
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Chunks</p>
-              <p className="mt-1 text-xl font-semibold text-foreground">{formatNumber(totalChunks)}</p>
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Active</p>
+              <p className="mt-1 text-xl font-semibold text-foreground">{active}</p>
             </div>
             <div className="rounded-xl border border-border/50 bg-background/30 p-3">
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Queries</p>
-              <p className="mt-1 text-xl font-semibold text-foreground">{formatNumber(totalQueries)}</p>
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Inactive</p>
+              <p className="mt-1 text-xl font-semibold text-foreground">{inactive}</p>
             </div>
           </div>
           <StatusDonut projects={projects} />
@@ -139,37 +104,24 @@ export function ProjectStatsCharts({ projects }: ProjectStatsChartsProps) {
 
       <Card className="border-border/60 bg-card/45 backdrop-blur-sm">
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Queries by project</CardTitle>
+          <CardTitle className="text-base">Recently updated</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          {projects.map((project) => (
-            <BarRow
-              key={project.id}
-              label={project.name}
-              value={project.queryCount}
-              max={maxQueries}
-              color="#f6ca83"
-              sublabel="queries"
-            />
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card className="border-border/60 bg-card/45 backdrop-blur-sm">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Documents by project</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {projects.map((project) => (
-            <BarRow
-              key={project.id}
-              label={project.name}
-              value={project.documentCount}
-              max={maxDocs}
-              color="#949d6a"
-              sublabel="docs"
-            />
-          ))}
+        <CardContent>
+          {recent.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Projects you create will appear here.</p>
+          ) : (
+            <div className="space-y-3">
+              {recent.map((project) => (
+                <div key={project.id} className="flex items-center justify-between gap-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-foreground">{project.name}</p>
+                    <p className="text-xs text-muted-foreground">{project.is_active ? "Active" : "Inactive"}</p>
+                  </div>
+                  <span className="shrink-0 text-xs text-muted-foreground">{formatDate(project.updated_at)}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

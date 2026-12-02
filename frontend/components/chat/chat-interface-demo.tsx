@@ -5,6 +5,13 @@ import { Send, Sparkles, FileSearch } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { demoProjects, demoChatThreads, type DemoMessage, type DemoCitation } from "@/lib/demo-data";
 
@@ -61,16 +68,19 @@ export function ChatInterfaceDemo() {
               <CardTitle className="text-lg">Ask your knowledge base</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">Demo chat · responses are static placeholders</p>
             </div>
-            <select
-              value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background/50 px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Select project scope"
-            >
-              {demoProjects.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
+            <Select value={projectId} onValueChange={setProjectId}>
+              <SelectTrigger
+                className="h-9 w-auto min-w-[180px] bg-background/50 text-foreground"
+                aria-label="Select project scope"
+              >
+                <SelectValue placeholder="Select project" />
+              </SelectTrigger>
+              <SelectContent>
+                {demoProjects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </CardHeader>
         <CardContent className="flex min-h-0 flex-1 flex-col p-0">

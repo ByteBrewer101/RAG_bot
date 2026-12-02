@@ -38,6 +38,9 @@ class ProjectService:
         owner_id: str,
         name: str,
         description: Optional[str] = None,
+        llm_provider: str = "openai",
+        llm_model: str = "gpt-3.5-turbo",
+        embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2",
     ) -> Project:
         """
         Create a new project for the given tenant
@@ -60,6 +63,9 @@ class ProjectService:
                 owner_id=owner_id,
                 name=name,
                 description=description,
+                llm_provider=llm_provider,
+                llm_model=llm_model,
+                embedding_model=embedding_model,
                 publishable_key=ProjectService.generate_publishable_key(),
                 is_active=True,
             )
@@ -125,6 +131,73 @@ class ProjectService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Project not found"
             )
+        return project
+
+    def list_projects(
+        self,
+        db: Session,
+        tenant_id: str,
+        skip: int = 0,
+        limit: int = 50,
+        active_only: bool = False,
+    ) -> list[Project]:
+        query = db.query(Project).filter(Project.tenant_id == tenant_id)
+        if active_only:
+            query = query.filter(Project.is_active == True)
+        return query.order_by(Project.created_at.desc()).offset(skip).limit(limit).all()
+
+    def count_projects(self, db: Session, tenant_id: str, active_only: bool = False) -> int:
+        query = db.query(Project).filter(Project.tenant_id == tenant_id)
+        if active_only:
+            query = query.filter(Project.is_active == True)
+        return query.count()
+
+    def update_project(
+        self,
+        db: Session,
+        project_id: str,
+        tenant_id: str,
+        updates: dict,
+    ) -> Project:
+        project = self.get_project_or_404(db, project_id, tenant_id)
+
+        if "name" in updates and updates["name"] != project.name:
+            existing = db.query(Project).filter(
+                and_(
+                    Project.tenant_id == tenant_id,
+                    Project.name == updates["name"],
+                    Project.id != project.id,
+                )
+            ).first()
+            if existing:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Project with name '{updates['name']}' already exists in this tenant",
+                )
+
+        # Guard embedding model changes if project has processed content.
+        if "embedding_model" in updates and updates["embedding_model"] != project.embedding_model:
+            from app.models.document import Document
+            has_docs = db.query(Document).filter(
+                Document.project_id == project.id,
+                Document.status.in_(["processed", "processing"]),
+            ).first()
+            if has_docs:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Cannot change embedding model while project has processed/processing documents. "
+                        "Reindex/delete documents first (or create a new project)."
+                    ),
+                )
+
+        for key, value in updates.items():
+            if value is not None or key == "description" or key == "is_active":
+                # Allow explicit null description/is_active not passed here; handled by caller
+                setattr(project, key, value)
+
+        db.commit()
+        db.refresh(project)
         return project
 
     def get_project_by_publishable_key(

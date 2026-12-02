@@ -62,8 +62,6 @@ async def organization_signup(
             db=db,
             name=signup_data.organization_name,
             subdomain=signup_data.subdomain,
-            llm_provider=signup_data.llm_provider,
-            llm_model=signup_data.llm_model
         )
         
         # Create admin user for the tenant
@@ -239,8 +237,6 @@ async def create_tenant(
             db=db,
             name=tenant_data.name,
             subdomain=tenant_data.subdomain,
-            llm_provider=tenant_data.llm_provider,
-            llm_model=tenant_data.llm_model
         )
         
         logger.info(f"Tenant created: {tenant.name} by {admin_user.email}")

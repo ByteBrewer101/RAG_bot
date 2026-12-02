@@ -98,39 +98,40 @@ class AuthService:
         tenant_identifier: Optional[str] = None
     ) -> Optional[TenantUser]:
         """
-        Authenticate user with email/password and optional tenant context
+        Authenticate user with email/password and optional tenant context.
         """
-        # Base query for user
-        query = db.query(TenantUser).filter(TenantUser.email == email)
-        
-        # If tenant identifier provided, filter by tenant
+        query = (
+            db.query(TenantUser)
+            .join(Tenant, Tenant.id == TenantUser.tenant_id)
+            .filter(
+                TenantUser.email == email,
+                TenantUser.is_active == True,
+                Tenant.is_active == True,
+            )
+        )
+
         if tenant_identifier:
-            query = query.join(Tenant).filter(
-                and_(
-                    Tenant.is_active == True,
-                    # Support both subdomain and tenant ID
-                    or_(
-                        Tenant.subdomain == tenant_identifier,
-                        Tenant.id == tenant_identifier
-                    )
+            query = query.filter(
+                or_(
+                    Tenant.subdomain == tenant_identifier,
+                    Tenant.id == tenant_identifier,
                 )
             )
-        
-        user = query.first()
-        
-        if not user:
+
+        matches = query.limit(2).all()
+        if len(matches) != 1:
+            # No match or ambiguous email across tenants without a tenant identifier.
             return None
-            
+
+        user = matches[0]
+
         if not self.verify_password(password, user.hashed_password):
             return None
-            
-        if not user.is_active:
-            return None
-            
-        # Update last login
+
         user.last_login = datetime.utcnow()
         db.commit()
-        
+        db.refresh(user)
+
         return user
     
     def create_user(

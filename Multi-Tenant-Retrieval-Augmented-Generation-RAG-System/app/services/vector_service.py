@@ -32,7 +32,7 @@ class QdrantVectorService:
             https=False,  # Disable HTTPS for local Docker environment
             check_compatibility=False  # Skip version compatibility check
         )
-        
+
         self.async_client = AsyncQdrantClient(
             host=settings.qdrant_host,
             port=settings.qdrant_port,
@@ -42,52 +42,70 @@ class QdrantVectorService:
             https=False,  # Disable HTTPS for local Docker environment
             check_compatibility=False  # Skip version compatibility check
         )
-        
+
         self.default_collection = "multi_tenant_documents"
         self.embedding_dimension = settings.embedding_dimension
+
+    @staticmethod
+    def get_project_collection_name(project_id: str) -> str:
+        """Deterministic per-project collection name."""
+        safe = str(project_id).replace("-", "")
+        return f"project_{safe}"
     
-    async def init_collection(self, collection_name: str = None) -> bool:
+    async def init_collection(
+        self,
+        collection_name: str = None,
+        embedding_dimension: Optional[int] = None,
+    ) -> bool:
         """
-        Initialize Qdrant collection with multi-tenant support
+        Initialize Qdrant collection with multi-tenant support.
         """
         if collection_name is None:
             collection_name = self.default_collection
-        
+        vector_size = int(embedding_dimension or self.embedding_dimension)
+
         try:
-            # Check if collection exists
             collections = await self.async_client.get_collections()
             existing_collections = [c.name for c in collections.collections]
-            
+
             if collection_name not in existing_collections:
-                # Create collection with vector configuration
                 await self.async_client.create_collection(
                     collection_name=collection_name,
                     vectors_config=VectorParams(
-                        size=self.embedding_dimension,
+                        size=vector_size,
                         distance=Distance.COSINE
                     )
                 )
-                
-                # Create payload index for tenant isolation
-                await self.async_client.create_payload_index(
-                    collection_name=collection_name,
-                    field_name="tenant_id",
-                    field_schema=models.PayloadSchemaType.KEYWORD
-                )
-                
-                # Create additional indexes for efficient filtering
-                await self.async_client.create_payload_index(
-                    collection_name=collection_name,
-                    field_name="document_id",
-                    field_schema=models.PayloadSchemaType.KEYWORD
-                )
-                
-                logger.info(f"Created Qdrant collection: {collection_name}")
+
+                for field_name in ("tenant_id", "document_id", "project_id"):
+                    try:
+                        await self.async_client.create_payload_index(
+                            collection_name=collection_name,
+                            field_name=field_name,
+                            field_schema=models.PayloadSchemaType.KEYWORD
+                        )
+                    except Exception:
+                        # Index creation may fail on some Qdrant versions/configs; collection is still usable.
+                        logger.debug(f"Could not create payload index {field_name} for {collection_name}", exc_info=True)
+
+                logger.info(f"Created Qdrant collection: {collection_name} (dim={vector_size})")
             else:
+                # Validate existing collection dimension to prevent silent corruption.
+                try:
+                    info = await self.async_client.get_collection(collection_name)
+                    existing_size = info.config.params.vectors.size
+                    if int(existing_size) != vector_size:
+                        logger.error(
+                            "Collection %s dimension mismatch: existing=%s expected=%s",
+                            collection_name, existing_size, vector_size
+                        )
+                        return False
+                except Exception:
+                    logger.debug(f"Could not verify collection dimension for {collection_name}", exc_info=True)
                 logger.info(f"Collection {collection_name} already exists")
-            
+
             return True
-            
+
         except Exception as e:
             logger.error(f"Failed to initialize collection {collection_name}: {e}")
             return False
@@ -119,6 +137,7 @@ class QdrantVectorService:
                 payload = doc.get("metadata", {}).copy()
                 payload.update({
                     "tenant_id": tenant_id,
+                    "project_id": doc.get("project_id") or payload.get("project_id"),
                     "document_id": doc.get("document_id"),
                     "chunk_id": doc.get("chunk_id"),
                     "text": doc.get("text", ""),
@@ -329,7 +348,7 @@ class QdrantVectorService:
             collection_info = await self.async_client.get_collection(collection_name)
             
             return {
-                "name": collection_info.config.params.vectors.size,
+                "name": collection_name,
                 "vector_size": collection_info.config.params.vectors.size,
                 "distance": collection_info.config.params.vectors.distance,
                 "points_count": collection_info.points_count,

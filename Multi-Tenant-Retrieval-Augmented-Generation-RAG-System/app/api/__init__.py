@@ -6,6 +6,7 @@ from .documents import router as documents_router
 from .queries import router as queries_router
 from .tenants import router as tenants_router
 from .projects import router as projects_router
+from .sdk import router as sdk_router
 
 __all__ = [
     "auth_router",
@@ -13,4 +14,5 @@ __all__ = [
     "queries_router",
     "tenants_router",
     "projects_router",
+    "sdk_router",
 ]

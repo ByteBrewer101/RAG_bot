@@ -17,7 +17,10 @@ class QueryRequest(BaseModel):
 class RAGRequest(BaseModel):
     """Schema for RAG query request"""
     query: str = Field(..., min_length=1, max_length=1000)
-    project_id: UUID = Field(..., description="Project ID to query against")
+    project_id: Optional[UUID] = Field(
+        default=None,
+        description="Project ID to query against (required for JWT auth; inferred from publishable key for SDK auth)",
+    )
     
     # Retrieval parameters
     max_chunks: int = Field(default=5, ge=1, le=20)

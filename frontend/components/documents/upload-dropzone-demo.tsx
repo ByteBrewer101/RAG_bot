@@ -54,7 +54,7 @@ export function UploadDropzoneDemo({ compact = false }: { compact?: boolean }) {
             size="sm"
             onClick={onUpload}
             disabled={state !== "selected"}
-            className="rounded-md bg-[image:var(--gradient-primary)] text-[color:var(--primary-foreground)] hover:bg-[image:var(--gradient-primary-hover)] disabled:opacity-50"
+            className="rounded-md disabled:opacity-50"
           >
             Upload demo
           </Button>

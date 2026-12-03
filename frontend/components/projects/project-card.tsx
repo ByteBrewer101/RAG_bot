@@ -1,7 +1,6 @@
 import { ArrowUpRight, FolderKanban } from "lucide-react";
 import { Link } from "@/components/ui/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import type { ProjectRegistryEntry } from "@/lib/projects/registry";
 
 function formatDate(value: string) {
@@ -34,11 +33,7 @@ export function ProjectCard({ project }: { project: ProjectRegistryEntry }) {
         </div>
       </CardHeader>
       <CardContent className="space-y-4 pt-0">
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="secondary" className="border border-border/60 bg-background/40 text-[11px] font-medium text-muted-foreground">
-            Created {formatDate(project.created_at)}
-          </Badge>
-        </div>
+        <p className="text-xs text-muted-foreground">Created {formatDate(project.created_at)}</p>
         <div className="flex items-center justify-between border-t border-border/60 pt-4 text-sm">
           <div className="text-muted-foreground">
             Updated <span className="font-medium text-foreground">{formatDate(project.updated_at)}</span>

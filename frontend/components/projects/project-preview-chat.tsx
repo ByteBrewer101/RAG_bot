@@ -3,53 +3,44 @@
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Bot, FileSearch, SendHorizontal, Sparkles, User } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import type { DemoCitation, DemoMessage } from "@/lib/demo-data";
+import { ApiError, getApiErrorMessage } from "@/lib/api/client";
+import { queriesApi } from "@/lib/api/queries";
+import type { Project } from "@/types/project";
+
+type PreviewMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+  isStreaming?: boolean;
+  error?: string | null;
+};
 
 type ProjectPreviewChatProps = {
-  projectName: string;
+  project: Pick<Project, "id" | "name" | "llm_provider" | "llm_model" | "embedding_model">;
 };
 
 const SUGGESTED_PROMPTS = [
   "What does this project know about?",
   "Summarize the key documents in this project",
-  "What sources can you cite for onboarding?",
-];
-
-const MOCK_CITATIONS: DemoCitation[] = [
-  {
-    id: "pc_1",
-    documentId: "demo-doc-1",
-    documentName: "Project knowledge base",
-    chunkIndex: 2,
-    snippet:
-      "This project contains indexed documents that can be retrieved and cited in chat responses.",
-  },
+  "What can you help me with based on uploaded documents?",
 ];
 
 function createId() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return `m_${Date.now()}_${Math.random().toString(16).slice(2)}`;
 }
 
-function CitationPill({ citation }: { citation: DemoCitation }) {
-  return (
-    <div className="rounded-lg border border-border/60 bg-background/50 p-2.5 shadow-sm">
-      <p className="text-xs font-medium text-foreground">
-        {citation.documentName} · chunk {citation.chunkIndex}
-      </p>
-      <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{citation.snippet}</p>
-    </div>
-  );
+function formatNow() {
+  return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-function MessageBubble({ message }: { message: DemoMessage }) {
+function MessageBubble({ message }: { message: PreviewMessage }) {
   const reduceMotion = useReducedMotion();
   const isUser = message.role === "user";
 
@@ -71,33 +62,21 @@ function MessageBubble({ message }: { message: DemoMessage }) {
         className={cn(
           "max-w-[85%] rounded-2xl border px-4 py-3 text-sm shadow-sm sm:max-w-[75%]",
           isUser
-            ? "rounded-br-md border-[#d0d38f]/30 bg-[image:var(--gradient-primary)] text-[color:var(--primary-foreground)] shadow-md shadow-[#949d6a]/10"
+            ? "rounded-br-md border-primary/30 bg-primary text-primary-foreground"
             : "rounded-bl-md border-border/60 bg-background/65 text-foreground backdrop-blur-sm",
+          message.error && !isUser ? "border-destructive/40" : "",
         )}
       >
-        <p className="whitespace-pre-wrap leading-relaxed [word-break:break-word]">{message.content}</p>
+        {message.content ? (
+          <p className="whitespace-pre-wrap leading-relaxed [word-break:break-word]">{message.content}</p>
+        ) : message.isStreaming ? (
+          <p className="text-muted-foreground">Thinking...</p>
+        ) : (
+          <p className="text-muted-foreground">No response received.</p>
+        )}
 
-        {message.citations && message.citations.length > 0 ? (
-          <div className={cn("mt-3 space-y-2 border-t pt-3", isUser ? "border-black/10" : "border-border/60")}>
-            <p
-              className={cn(
-                "text-xs font-medium uppercase tracking-wide",
-                isUser ? "opacity-80" : "text-muted-foreground",
-              )}
-            >
-              Sources
-            </p>
-            <div className="grid gap-2">
-              {message.citations.map((citation) => (
-                <CitationPill key={citation.id} citation={citation} />
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        <p className={cn("mt-2 text-[11px]", isUser ? "opacity-75" : "text-muted-foreground")}>
-          {message.createdAt}
-        </p>
+        {message.error ? <p className="mt-2 text-xs text-destructive">{message.error}</p> : null}
+        <p className={cn("mt-2 text-[11px]", isUser ? "opacity-75" : "text-muted-foreground")}>{message.createdAt}</p>
       </div>
 
       {isUser ? (
@@ -134,31 +113,20 @@ function TypingIndicator() {
   );
 }
 
-function createAssistantReply(projectName: string, question: string): DemoMessage {
-  return {
-    id: createId(),
-    role: "assistant",
-    content: `Demo preview for ${projectName}: I received your question — "${question}". In the live app, this response will be grounded in this project's indexed documents and include verifiable citations.`,
-    createdAt: "Now",
-    citations: MOCK_CITATIONS,
-  };
-}
-
-export function ProjectPreviewChat({ projectName }: ProjectPreviewChatProps) {
+export function ProjectPreviewChat({ project }: ProjectPreviewChatProps) {
   const reduceMotion = useReducedMotion();
-  const [messages, setMessages] = React.useState<DemoMessage[]>([
+  const [messages, setMessages] = React.useState<PreviewMessage[]>([
     {
       id: "preview-welcome",
       role: "assistant",
-      content: `Welcome to the ${projectName} preview. Ask a question to test how chat responses will look for this project. This is a mocked preview; connect the chat API to enable live retrieval.`,
+      content: `Welcome to the ${project.name} preview. Ask a question to chat with this project's knowledge base using its configured model.`,
       createdAt: "Now",
-      citations: MOCK_CITATIONS.slice(0, 1),
     },
   ]);
   const [input, setInput] = React.useState("");
   const [isResponding, setIsResponding] = React.useState(false);
   const endRef = React.useRef<HTMLDivElement>(null);
-  const responseTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortRef = React.useRef<AbortController | null>(null);
 
   React.useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "end" });
@@ -166,35 +134,93 @@ export function ProjectPreviewChat({ projectName }: ProjectPreviewChatProps) {
 
   React.useEffect(() => {
     return () => {
-      if (responseTimeoutRef.current) clearTimeout(responseTimeoutRef.current);
+      abortRef.current?.abort();
     };
   }, []);
 
-  function sendMessage(text: string) {
+  async function sendMessage(text: string) {
     const trimmed = text.trim();
     if (!trimmed || isResponding) return;
 
-    const userMessage: DemoMessage = {
+    const userMessage: PreviewMessage = {
       id: createId(),
       role: "user",
       content: trimmed,
-      createdAt: "Now",
+      createdAt: formatNow(),
+    };
+    const assistantId = createId();
+    const assistantMessage: PreviewMessage = {
+      id: assistantId,
+      role: "assistant",
+      content: "",
+      createdAt: formatNow(),
+      isStreaming: true,
+      error: null,
     };
 
-    setMessages((prev) => [...prev, userMessage]);
+    setMessages((prev) => [...prev, userMessage, assistantMessage]);
     setInput("");
     setIsResponding(true);
 
-    responseTimeoutRef.current = setTimeout(() => {
-      setMessages((prev) => [...prev, createAssistantReply(projectName, trimmed)]);
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      await queriesApi.streamRag(
+        {
+          query: trimmed,
+          project_id: project.id,
+          max_chunks: 5,
+          score_threshold: 0.3,
+          temperature: 0.7,
+          max_tokens: 1000,
+          include_sources: false,
+        },
+        {
+          onToken: (delta) => {
+            setMessages((prev) =>
+              prev.map((msg) => (msg.id === assistantId ? { ...msg, content: msg.content + delta } : msg)),
+            );
+          },
+          onDone: () => {
+            setMessages((prev) =>
+              prev.map((msg) => (msg.id === assistantId ? { ...msg, isStreaming: false } : msg)),
+            );
+          },
+          onError: (message) => {
+            setMessages((prev) =>
+              prev.map((msg) => (msg.id === assistantId ? { ...msg, isStreaming: false, error: message } : msg)),
+            );
+          },
+        },
+        controller.signal,
+      );
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        const message = getApiErrorMessage(error, "Failed to get response.");
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantId
+              ? { ...msg, isStreaming: false, error: msg.error || message }
+              : msg,
+          ),
+        );
+      }
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setIsResponding(false);
-    }, 650);
+      setMessages((prev) =>
+        prev.map((msg) => (msg.id === assistantId && msg.isStreaming ? { ...msg, isStreaming: false } : msg)),
+      );
+    }
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    sendMessage(input);
+    void sendMessage(input);
   }
+
+  const lastAssistantIsStreaming = messages.some((m) => m.role === "assistant" && m.isStreaming && !m.content);
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -209,15 +235,9 @@ export function ProjectPreviewChat({ projectName }: ProjectPreviewChatProps) {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <CardTitle className="text-lg">Project chat preview</CardTitle>
-                  <Badge
-                    variant="outline"
-                    className="border-[#d0d38f]/30 bg-[#f6ca83]/10 text-[#f6ca83] light:text-[#8a6524]"
-                  >
-                    Mock
-                  </Badge>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Test the chat experience for <span className="font-medium text-foreground">{projectName}</span>.
+                  Test RAG chat for <span className="font-medium text-foreground">{project.name}</span> using its configured model.
                 </p>
               </div>
               <div className="rounded-lg border border-border/60 bg-background/40 px-3 py-2 text-xs text-muted-foreground shadow-sm">
@@ -239,13 +259,13 @@ export function ProjectPreviewChat({ projectName }: ProjectPreviewChatProps) {
                     <Sparkles className="mb-3 h-8 w-8 text-[#f6ca83] light:text-[#8a6524]" />
                     <p className="font-medium text-foreground">Preview your project chat</p>
                     <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                      Ask a question to see how responses and citations will appear.
+                      Ask a question to see streaming RAG responses from this project.
                     </p>
                   </div>
                 ) : (
                   messages.map((message) => <MessageBubble key={message.id} message={message} />)
                 )}
-                <AnimatePresence initial={false}>{isResponding ? <TypingIndicator /> : null}</AnimatePresence>
+                <AnimatePresence initial={false}>{lastAssistantIsStreaming ? <TypingIndicator /> : null}</AnimatePresence>
                 <div ref={endRef} />
               </div>
             </div>
@@ -255,7 +275,7 @@ export function ProjectPreviewChat({ projectName }: ProjectPreviewChatProps) {
                 <Input
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder={`Ask about ${projectName}...`}
+                  placeholder={`Ask about ${project.name}...`}
                   className="h-10 border-0 bg-transparent px-2 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
                   aria-label="Preview chat message"
                   disabled={isResponding}
@@ -263,14 +283,14 @@ export function ProjectPreviewChat({ projectName }: ProjectPreviewChatProps) {
                 <Button
                   type="submit"
                   disabled={isResponding || !input.trim()}
-                  className="h-10 w-10 shrink-0 rounded-lg bg-[image:var(--gradient-primary)] p-0 text-[color:var(--primary-foreground)] shadow-sm transition-all hover:bg-[image:var(--gradient-primary-hover)] hover:shadow-md disabled:opacity-50"
+                  className="h-10 w-10 shrink-0 rounded-lg p-0"
                   aria-label="Send message"
                 >
                   <SendHorizontal className="h-4 w-4" />
                 </Button>
               </div>
               <p className="mt-2 px-1 text-[11px] text-muted-foreground">
-                Demo preview. Responses are mocked and not retrieved from project documents.
+                Responses are streamed from the project RAG endpoint using this project&apos;s configured model.
               </p>
             </form>
           </CardContent>
@@ -295,7 +315,7 @@ export function ProjectPreviewChat({ projectName }: ProjectPreviewChatProps) {
                 <button
                   key={prompt}
                   type="button"
-                  onClick={() => sendMessage(prompt)}
+                  onClick={() => void sendMessage(prompt)}
                   disabled={isResponding}
                   className="w-full rounded-lg border border-border/60 bg-background/40 px-3 py-2 text-left text-sm text-muted-foreground shadow-sm transition-all duration-200 hover:-translate-y-px hover:border-[#d0d38f]/30 hover:bg-background/60 hover:text-foreground hover:shadow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
                 >
@@ -317,13 +337,19 @@ export function ProjectPreviewChat({ projectName }: ProjectPreviewChatProps) {
             </CardHeader>
             <CardContent className="space-y-2 pt-0 text-sm text-muted-foreground">
               <p>
-                <span className="font-medium text-foreground">Project:</span> {projectName}
+                <span className="font-medium text-foreground">Project:</span> {project.name}
               </p>
               <p>
-                <span className="font-medium text-foreground">Mode:</span> Mock preview, no API calls
+                <span className="font-medium text-foreground">Mode:</span> Live streaming RAG preview
               </p>
               <p>
-                <span className="font-medium text-foreground">Citations:</span> Sample placeholders
+                <span className="font-medium text-foreground">LLM:</span> {project.llm_provider} / {project.llm_model}
+              </p>
+              <p className="break-all">
+                <span className="font-medium text-foreground">Embedding:</span> {project.embedding_model}
+              </p>
+              <p>
+                <span className="font-medium text-foreground">History:</span> In-memory only
               </p>
             </CardContent>
           </Card>

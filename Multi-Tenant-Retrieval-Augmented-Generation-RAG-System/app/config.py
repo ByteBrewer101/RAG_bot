@@ -40,6 +40,15 @@ class Settings(BaseSettings):
         env="EMBEDDING_MODEL"
     )
     embedding_dimension: int = Field(default=384, env="EMBEDDING_DIMENSION")
+
+    # RAG Retrieval Configuration
+    rag_min_relevance_score: float = Field(
+        default=0.2,
+        ge=0.0,
+        le=1.0,
+        env="RAG_MIN_RELEVANCE_SCORE",
+        description="Minimum top similarity score required to consider retrieved context relevant; below this the chat is treated as out of context.",
+    )
     
     # Security
     allowed_hosts: Union[List[str], str] = Field(

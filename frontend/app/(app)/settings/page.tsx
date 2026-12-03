@@ -40,7 +40,7 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <BlurFadeSection index={0}>
         <div className="flex justify-end">
-          <Button className="gap-2 rounded-xl bg-[image:var(--gradient-primary)] text-[color:var(--primary-foreground)] hover:bg-[image:var(--gradient-primary-hover)]">
+          <Button className="gap-2 rounded-xl">
             <Save className="h-4 w-4" /> Save changes
           </Button>
         </div>

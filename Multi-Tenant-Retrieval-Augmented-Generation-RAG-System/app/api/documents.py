@@ -4,10 +4,10 @@ Document management API routes
 import logging
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form, BackgroundTasks
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form, BackgroundTasks, Query
 import json
 
+from app.database.session import SessionLocal
 from app.schemas.document import (
     DocumentResponse, DocumentUpload, DocumentList,
     DocumentProcessRequest, DocumentProcessResponse,
@@ -18,10 +18,23 @@ from app.dependencies import (
     DocumentServiceDep, VectorServiceDep, TenantServiceDep, ProjectServiceDep, EmbeddingServiceDep
 )
 from app.models.document import Document, DocumentChunk
+from app.services.document_service import DocumentService
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
+
+
+async def _process_document_background(document_id: str, tenant_id: str) -> None:
+    """Process a document in a background task with its own DB session."""
+    db = SessionLocal()
+    try:
+        service = DocumentService()
+        await service.process_document(db=db, document_id=document_id, tenant_id=tenant_id)
+    except Exception as e:
+        logger.error(f"Background document processing failed for {document_id}: {e}")
+    finally:
+        db.close()
 
 
 @router.post("/upload", response_model=DocumentResponse)
@@ -82,12 +95,11 @@ async def upload_document(
             metadata=parsed_metadata
         )
 
-        # Start background processing
+        # Start background processing with a task-owned DB session
         background_tasks.add_task(
-            document_service.process_document,
-            db=db,
+            _process_document_background,
             document_id=str(document.id),
-            tenant_id=str(current_tenant.id)
+            tenant_id=str(current_tenant.id),
         )
 
         logger.info(f"Document uploaded: {document.id} by {current_user.email} in project {project_id}")
@@ -111,32 +123,46 @@ async def list_documents(
     document_service: DocumentServiceDep,
     skip: int = 0,
     limit: int = 20,
-    status_filter: Optional[str] = None
+    status_filter: Optional[str] = None,
+    project_id: Optional[str] = Query(None, description="Filter documents by project ID"),
 ):
     """
-    List documents for the current tenant
+    List documents for the current tenant, optionally filtered by project.
     """
     try:
+        if project_id:
+            try:
+                uuid.UUID(project_id)
+            except (ValueError, AttributeError):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid project ID format",
+                )
+
         documents = document_service.list_documents(
             db=db,
             tenant_id=str(current_tenant.id),
             skip=skip,
             limit=limit,
-            status_filter=status_filter
+            status_filter=status_filter,
+            project_id=project_id,
         )
-        
+
         # Get total count for pagination
         total_query = db.query(Document).filter(Document.tenant_id == current_tenant.id)
+        if project_id:
+            total_query = total_query.filter(Document.project_id == project_id)
         if status_filter:
             total_query = total_query.filter(Document.status == status_filter)
         total = total_query.count()
-        
+
+        size = limit if limit > 0 else 20
         return DocumentList(
             documents=documents,
             total=total,
-            page=skip // limit + 1,
-            size=limit,
-            pages=(total + limit - 1) // limit
+            page=skip // size + 1,
+            size=size,
+            pages=(total + size - 1) // size,
         )
         
     except Exception as e:
@@ -218,12 +244,11 @@ async def process_document(
                 message="Document already processed. Use force_reprocess=true to reprocess."
             )
         
-        # Start background processing
+        # Start background processing with a task-owned DB session
         background_tasks.add_task(
-            document_service.process_document,
-            db=db,
+            _process_document_background,
             document_id=document_id,
-            tenant_id=str(current_tenant.id)
+            tenant_id=str(current_tenant.id),
         )
         
         return DocumentProcessResponse(

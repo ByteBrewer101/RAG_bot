@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { Moon, Sun } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { BlurFade } from "@/components/ui/blur-fade";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -83,11 +82,7 @@ export function AuthShell({ title, description, children, footer, wide = false }
               CoNvoX
             </Link>
             <div className="mt-2 flex items-center justify-center gap-2">
-              <Separator className="w-8 bg-border/60" />
-              <Badge variant="secondary" className="px-2.5 py-0 text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                Workspace
-              </Badge>
-              <Separator className="w-8 bg-border/60" />
+              <Separator className="w-12 bg-border/60" />
             </div>
           </div>
         </BlurFade>

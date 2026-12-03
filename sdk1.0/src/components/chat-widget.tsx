@@ -60,6 +60,7 @@ function ChatWidgetInner({
 
 export function ChatWidget({
   publicKey,
+  apiUrl,
   transport,
   title,
   subtitle,
@@ -78,6 +79,7 @@ export function ChatWidget({
   return (
     <ConvoxProvider
       publicKey={publicKey}
+      apiUrl={apiUrl}
       transport={transport}
       title={title}
       subtitle={subtitle}

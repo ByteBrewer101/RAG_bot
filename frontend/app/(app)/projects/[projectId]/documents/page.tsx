@@ -34,7 +34,7 @@ export default function ProjectDocumentsPage() {
 
   return (
     <BlurFadeSection index={0}>
-      <ManageDocumentsPanel project={project} documents={[]} />
+      <ManageDocumentsPanel project={project} />
     </BlurFadeSection>
   );
 }

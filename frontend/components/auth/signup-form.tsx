@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   ArrowRight,
   Building2,
@@ -13,8 +14,8 @@ import {
   User,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { useReducedMotion } from "framer-motion";
 import { useAuth } from "@/components/providers/auth-provider";
-import { BlurFade } from "@/components/ui/blur-fade";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +34,7 @@ const initialValues: SignupFormValues = {
 
 export function SignupForm() {
   const { signup } = useAuth();
+  const reduce = useReducedMotion();
   const [values, setValues] = React.useState<SignupFormValues>(initialValues);
   const [errors, setErrors] = React.useState<Partial<Record<SignupField, string>>>({});
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -70,105 +72,104 @@ export function SignupForm() {
     }
   };
 
-  const inputClass =
-    "h-9 pl-9 text-sm transition-shadow duration-200 focus-visible:shadow-[0_0_0_3px_color-mix(in_oklab,var(--ring),transparent_75%)]";
+  const reveal = (delay: number) =>
+    reduce
+      ? {}
+      : {
+          initial: { opacity: 0, y: 10 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1], delay },
+        };
+
+  const fieldClass =
+    "h-11 rounded-xl border-border/70 bg-background/40 pl-10 transition-[border-color,box-shadow,background-color] duration-200 focus-visible:bg-background/70 focus-visible:shadow-[0_0_0_4px_color-mix(in_oklab,var(--ring),transparent_82%)]";
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3" noValidate>
-      <AnimatePresence>
+    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <AnimatePresence initial={false}>
         {errors.form ? (
           <motion.div
-            initial={{ opacity: 0, y: -6, height: 0 }}
+            initial={reduce ? false : { opacity: 0, y: -6, height: 0 }}
             animate={{ opacity: 1, y: 0, height: "auto" }}
-            exit={{ opacity: 0, y: -6, height: 0 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, height: 0 }}
             className="overflow-hidden"
           >
-            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+            <div className="rounded-xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive" role="alert">
               {errors.form}
             </div>
           </motion.div>
         ) : null}
       </AnimatePresence>
 
-      <BlurFade delay={0.08} duration={0.32} offset={6} blur="8px">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Organization name" htmlFor="organization_name" error={errors.organization_name}>
-            <IconInput icon={Building2}>
-              <Input
-                id="organization_name"
-                name="organization_name"
-                placeholder="Acme Inc."
-                value={values.organization_name}
-                onChange={onChange("organization_name")}
-                aria-invalid={Boolean(errors.organization_name)}
-                disabled={isSubmitting}
-                className={inputClass}
-              />
-            </IconInput>
-          </Field>
+      <motion.div className="grid gap-4 sm:grid-cols-2" {...reveal(0.02)}>
+        <Field label="Organization" htmlFor="organization_name" error={errors.organization_name}>
+          <IconInput icon={Building2}>
+            <Input
+              id="organization_name"
+              name="organization_name"
+              placeholder="Acme Inc."
+              value={values.organization_name}
+              onChange={onChange("organization_name")}
+              aria-invalid={Boolean(errors.organization_name)}
+              disabled={isSubmitting}
+              className={fieldClass}
+            />
+          </IconInput>
+        </Field>
 
-          <Field
-            label="Subdomain"
-            htmlFor="subdomain"
-            error={errors.subdomain}
-            hint={!errors.subdomain ? "Lowercase letters, numbers, hyphens." : undefined}
-            optional
-          >
-            <IconInput icon={Globe}>
-              <Input
-                id="subdomain"
-                name="subdomain"
-                placeholder="acme"
-                value={values.subdomain ?? ""}
-                onChange={onChange("subdomain")}
-                aria-invalid={Boolean(errors.subdomain)}
-                disabled={isSubmitting}
-                className={inputClass}
-              />
-            </IconInput>
-          </Field>
-        </div>
-      </BlurFade>
+        <Field label="Subdomain" htmlFor="subdomain" error={errors.subdomain} optional>
+          <IconInput icon={Globe}>
+            <Input
+              id="subdomain"
+              name="subdomain"
+              placeholder="acme"
+              value={values.subdomain ?? ""}
+              onChange={onChange("subdomain")}
+              aria-invalid={Boolean(errors.subdomain)}
+              disabled={isSubmitting}
+              className={fieldClass}
+            />
+          </IconInput>
+        </Field>
+      </motion.div>
 
-      <BlurFade delay={0.13} duration={0.32} offset={6} blur="8px">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Admin username" htmlFor="admin_username" error={errors.admin_username}>
-            <IconInput icon={User}>
-              <Input
-                id="admin_username"
-                name="admin_username"
-                autoComplete="username"
-                placeholder="admin"
-                value={values.admin_username}
-                onChange={onChange("admin_username")}
-                aria-invalid={Boolean(errors.admin_username)}
-                disabled={isSubmitting}
-                className={inputClass}
-              />
-            </IconInput>
-          </Field>
+      <motion.div className="grid gap-4 sm:grid-cols-2" {...reveal(0.07)}>
+        <Field label="Admin username" htmlFor="admin_username" error={errors.admin_username}>
+          <IconInput icon={User}>
+            <Input
+              id="admin_username"
+              name="admin_username"
+              autoComplete="username"
+              placeholder="admin"
+              value={values.admin_username}
+              onChange={onChange("admin_username")}
+              aria-invalid={Boolean(errors.admin_username)}
+              disabled={isSubmitting}
+              className={fieldClass}
+            />
+          </IconInput>
+        </Field>
 
-          <Field label="Admin email" htmlFor="admin_email" error={errors.admin_email}>
-            <IconInput icon={Mail}>
-              <Input
-                id="admin_email"
-                name="admin_email"
-                type="email"
-                autoComplete="email"
-                placeholder="admin@example.com"
-                value={values.admin_email}
-                onChange={onChange("admin_email")}
-                aria-invalid={Boolean(errors.admin_email)}
-                disabled={isSubmitting}
-                className={inputClass}
-              />
-            </IconInput>
-          </Field>
-        </div>
-      </BlurFade>
+        <Field label="Admin email" htmlFor="admin_email" error={errors.admin_email}>
+          <IconInput icon={Mail}>
+            <Input
+              id="admin_email"
+              name="admin_email"
+              type="email"
+              autoComplete="email"
+              placeholder="admin@company.com"
+              value={values.admin_email}
+              onChange={onChange("admin_email")}
+              aria-invalid={Boolean(errors.admin_email)}
+              disabled={isSubmitting}
+              className={fieldClass}
+            />
+          </IconInput>
+        </Field>
+      </motion.div>
 
-      <BlurFade delay={0.18} duration={0.32} offset={6} blur="8px">
-        <Field label="Admin password" htmlFor="admin_password" error={errors.admin_password}>
+      <motion.div {...reveal(0.12)}>
+        <Field label="Password" htmlFor="admin_password" error={errors.admin_password}>
           <IconInput icon={Lock}>
             <Input
               id="admin_password"
@@ -180,31 +181,34 @@ export function SignupForm() {
               onChange={onChange("admin_password")}
               aria-invalid={Boolean(errors.admin_password)}
               disabled={isSubmitting}
-              className={`${inputClass} pr-10`}
+              className={`${fieldClass} pr-11`}
             />
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute right-0.5 top-1/2 h-7 w-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 rounded-lg text-muted-foreground hover:text-foreground"
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? "Hide password" : "Show password"}
               disabled={isSubmitting}
               tabIndex={-1}
             >
-              {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </Button>
           </IconInput>
         </Field>
-      </BlurFade>
+      </motion.div>
 
-
-      <BlurFade delay={0.28} duration={0.32} offset={6} blur="8px">
-        <Button type="submit" className="group w-full gap-2 transition-all duration-300 hover:shadow-lg hover:shadow-primary/20" disabled={isSubmitting}>
+      <motion.div {...reveal(0.17)} className="pt-1">
+        <Button
+          type="submit"
+          className="group h-11 w-full rounded-xl gap-2 text-[15px] transition-all duration-300 hover:shadow-[0_12px_30px_-12px_color-mix(in_oklab,var(--primary),transparent_35%)]"
+          disabled={isSubmitting}
+        >
           {isSubmitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Creating organization...
+              Creating workspace
             </>
           ) : (
             <>
@@ -213,8 +217,14 @@ export function SignupForm() {
             </>
           )}
         </Button>
-      </BlurFade>
+      </motion.div>
 
+      <motion.p {...reveal(0.22)} className="pt-2 text-center text-sm text-muted-foreground">
+        Already have an account?{" "}
+        <Link href="/login" className="font-medium text-primary underline-offset-4 transition-colors hover:text-primary/80 hover:underline">
+          Log in
+        </Link>
+      </motion.p>
     </form>
   );
 }
@@ -223,27 +233,23 @@ function Field({
   label,
   htmlFor,
   error,
-  hint,
   optional,
-  compact,
   children,
 }: {
   label: string;
   htmlFor: string;
   error?: string;
-  hint?: string;
   optional?: boolean;
-  compact?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className={compact ? "space-y-1" : "space-y-1.5"}>
-      <Label htmlFor={htmlFor} className="text-xs font-medium text-foreground/90 sm:text-[13px]">
+    <div className="space-y-2">
+      <Label htmlFor={htmlFor} className="text-[13px] text-foreground/85">
         {label}
         {optional ? <span className="font-normal text-muted-foreground"> (optional)</span> : null}
       </Label>
       {children}
-      {error ? <p className="text-[11px] leading-tight text-destructive">{error}</p> : hint ? <p className="text-[11px] leading-tight text-muted-foreground">{hint}</p> : null}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
     </div>
   );
 }
@@ -257,7 +263,7 @@ function IconInput({
 }) {
   return (
     <div className="relative">
-      <Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Icon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       {children}
     </div>
   );

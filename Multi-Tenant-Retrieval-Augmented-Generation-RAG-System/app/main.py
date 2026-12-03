@@ -5,13 +5,13 @@ import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 import structlog
 
 from app.config import settings
 from app.database import init_db, create_tables
 from app.services.vector_service import QdrantVectorService
-from app.api import auth_router, documents_router, queries_router, tenants_router, projects_router
+from app.api import auth_router, documents_router, queries_router, tenants_router, projects_router, sdk_router
 
 # Configure logging
 structlog.configure(
@@ -119,6 +119,58 @@ app.add_middleware(
 )
 
 
+class SDKCORSMiddleware:
+    """
+    Permissive CORS for public SDK endpoints.
+
+    Publishable keys are public and used from arbitrary customer origins.
+    These endpoints do not use cookie credentials.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = scope.get("path", "")
+        is_public_sdk_path = path.startswith("/api/v1/sdk") or path.startswith("/api/v1/queries/rag")
+        if not is_public_sdk_path:
+            await self.app(scope, receive, send)
+            return
+
+        method = scope.get("method", "").upper()
+        cors_headers = [
+            (b"access-control-allow-origin", b"*"),
+            (b"access-control-allow-methods", b"POST, OPTIONS"),
+            (b"access-control-allow-headers", b"X-Publishable-Key, Content-Type, Accept, Authorization"),
+            (b"access-control-max-age", b"86400"),
+        ]
+
+        if method == "OPTIONS":
+            response = Response(status_code=204, headers=dict((k.decode(), v.decode()) for k, v in cors_headers))
+            await response(scope, receive, send)
+            return
+
+        async def send_with_cors(message):
+            if message.get("type") == "http.response.start":
+                headers = list(message.get("headers", []))
+                # Remove any existing CORS headers to avoid duplicates/conflicts
+                header_names_to_replace = {name for name, _ in cors_headers}
+                header_names_to_replace.add(b"access-control-allow-credentials")
+                headers = [(k, v) for k, v in headers if k.lower() not in header_names_to_replace]
+                headers.extend(cors_headers)
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_cors)
+
+
+app.add_middleware(SDKCORSMiddleware)
+
+
 # Exception handlers
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
@@ -213,6 +265,7 @@ app.include_router(documents_router, prefix="/api/v1")
 app.include_router(queries_router, prefix="/api/v1")
 app.include_router(tenants_router, prefix="/api/v1")
 app.include_router(projects_router, prefix="/api/v1")
+app.include_router(sdk_router, prefix="/api/v1")
 
 
 # Root endpoint

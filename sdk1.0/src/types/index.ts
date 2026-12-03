@@ -45,6 +45,7 @@ export interface ConvoxContextValue {
 export interface ConvoxProviderProps {
   children: ReactNode;
   publicKey?: string;
+  apiUrl?: string;
   transport?: ChatTransport;
   title?: string;
   subtitle?: string;
@@ -55,6 +56,7 @@ export interface ConvoxProviderProps {
 
 export interface ChatWidgetProps {
   publicKey?: string;
+  apiUrl?: string;
   transport?: ChatTransport;
   title?: string;
   subtitle?: string;

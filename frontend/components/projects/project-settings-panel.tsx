@@ -137,7 +137,7 @@ export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSetti
             <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{modelError}</div>
           ) : null}
           <div className="flex justify-end">
-            <Button type="button" onClick={handleSaveModelConfig} disabled={isSaving} className="gap-2 rounded-xl bg-[image:var(--gradient-primary)] text-[color:var(--primary-foreground)] hover:bg-[image:var(--gradient-primary-hover)]">
+            <Button type="button" onClick={handleSaveModelConfig} disabled={isSaving} className="gap-2 rounded-xl">
               <Save className="h-4 w-4" />
               {isSaving ? "Saving..." : modelSaved ? "Saved" : "Save model config"}
             </Button>

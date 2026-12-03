@@ -22,5 +22,5 @@ export default function ProjectPreviewPage() {
     );
   }
 
-  return <ProjectPreviewChat projectName={project.name} />;
+  return <ProjectPreviewChat project={project} />;
 }

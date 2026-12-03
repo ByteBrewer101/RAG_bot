@@ -25,7 +25,7 @@ export function Hero() {
           >
             Ask your docs.
             <br />
-            <span className="bg-gradient-to-r from-[#f6ca83] via-[#d0d38f] to-[#9cafb7] bg-clip-text text-transparent light:from-[#8a6524] light:via-[#6f7a3e] light:to-[#4f6770]">
+            <span className="text-primary">
               Get answers with receipts.
             </span>
           </motion.h1>
@@ -48,7 +48,7 @@ export function Hero() {
               whileHover={reduce ? undefined : { y: -2, scale: 1.01 }}
               whileTap={reduce ? undefined : { scale: 0.985 }}
               transition={springSnappy}
-              className="group inline-flex items-center justify-center gap-2 rounded-xl bg-[image:var(--gradient-primary)] px-6 py-3.5 text-sm font-semibold text-[color:var(--primary-foreground)] shadow-[0_12px_30px_-12px_rgba(148,157,106,0.45)] ring-1 ring-[#d0d38f]/30 hover:bg-[image:var(--gradient-primary-hover)]"
+              className="group inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
             >
               Start building free
               <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />

@@ -82,11 +82,11 @@ class TestQueryEndpoints:
     
     def test_rag_query_without_auth(self, client: TestClient):
         """Test RAG query without authentication"""
-        response = client.post("/api/v1/queries/rag", json={
+        response = client.post("/api/v1/queries/rag/stream", json={
             "query": "What is the meaning of life?",
             "max_chunks": 5
         })
-        
+
         assert response.status_code == 401
     
     def test_query_history_without_auth(self, client: TestClient):

@@ -1,20 +1,15 @@
-import { FolderKanban } from "lucide-react";
 import { ProjectCard } from "@/components/projects/project-card";
-import { CreateProjectDialog } from "@/components/projects/project-form-demo";
-import { EmptyState } from "@/components/dashboard/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { ProjectRegistryEntry } from "@/lib/projects/registry";
-import type { Project } from "@/types/project";
 
 type ProjectGridProps = {
   projects: ProjectRegistryEntry[];
   className?: string;
   isLoading?: boolean;
-  onProjectCreated?: (project: Project) => void;
 };
 
-export function ProjectGrid({ projects, className, isLoading, onProjectCreated }: ProjectGridProps) {
+export function ProjectGrid({ projects, className, isLoading }: ProjectGridProps) {
   if (isLoading) {
     return (
       <section className={cn("grid gap-4 md:grid-cols-2 xl:grid-cols-3", className)}>
@@ -33,17 +28,6 @@ export function ProjectGrid({ projects, className, isLoading, onProjectCreated }
           </div>
         ))}
       </section>
-    );
-  }
-
-  if (projects.length === 0) {
-    return (
-      <EmptyState
-        icon={FolderKanban}
-        title="No projects yet"
-        description="Create your first project to get a publishable key and start organizing your RAG workspace."
-        action={<CreateProjectDialog onCreated={onProjectCreated} />}
-      />
     );
   }
 

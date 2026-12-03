@@ -97,7 +97,7 @@ export function HowItWorks() {
               <p className="mt-2 flex-1 text-sm leading-relaxed text-muted-foreground">{step.description}</p>
               <div className="mt-5 h-1 overflow-hidden rounded-full bg-[#171c19]/70">
                 <motion.div
-                  className="h-full rounded-full bg-gradient-to-r from-[#949d6a] via-[#adb993] to-[#f6ca83]"
+                  className="h-full rounded-full bg-primary/80"
                   initial={reduce ? false : { width: "0%" }}
                   whileInView={reduce ? undefined : { width: "100%" }}
                   viewport={{ once: true }}
@@ -132,7 +132,7 @@ export function HowItWorks() {
                 whileHover={reduce ? undefined : { y: -2, scale: 1.01 }}
                 whileTap={reduce ? undefined : { scale: 0.985 }}
                 transition={springSnappy}
-                className="inline-flex items-center justify-center rounded-xl bg-[image:var(--gradient-primary)] px-5 py-3 text-sm font-semibold text-[color:var(--primary-foreground)] shadow-[0_10px_24px_-12px_rgba(148,157,106,0.45)] ring-1 ring-[#d0d38f]/30 hover:bg-[image:var(--gradient-primary-hover)]"
+                className="inline-flex items-center justify-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
               >
                 Create a workspace
               </motion.a>

@@ -413,14 +413,18 @@ class DocumentService:
         tenant_id: str,
         skip: int = 0,
         limit: int = 100,
-        status_filter: Optional[str] = None
+        status_filter: Optional[str] = None,
+        project_id: Optional[str] = None
     ) -> List[Document]:
         """
         List documents for a tenant with pagination and filtering
         """
         query = db.query(Document).filter(Document.tenant_id == tenant_id)
-        
+
+        if project_id:
+            query = query.filter(Document.project_id == project_id)
+
         if status_filter:
             query = query.filter(Document.status == status_filter)
-        
-        return query.offset(skip).limit(limit).all()
+
+        return query.order_by(Document.uploaded_at.desc(), Document.created_at.desc()).offset(skip).limit(limit).all()

@@ -98,7 +98,7 @@ export function ChatInterfaceDemo() {
                     className={cn(
                       "max-w-[85%] rounded-2xl border px-4 py-3 text-sm",
                       m.role === "user"
-                        ? "border-[#d0d38f]/30 bg-[image:var(--gradient-primary)] text-[color:var(--primary-foreground)]"
+                        ? "border-primary/30 bg-primary text-primary-foreground"
                         : "border-border/60 bg-background/55 text-foreground backdrop-blur-sm",
                     )}
                   >
@@ -127,7 +127,7 @@ export function ChatInterfaceDemo() {
                 placeholder="Ask a question about your docs..."
                 className="bg-background/50"
               />
-              <Button type="submit" className="shrink-0 rounded-xl bg-[image:var(--gradient-primary)] px-4 text-[color:var(--primary-foreground)] hover:bg-[image:var(--gradient-primary-hover)]">
+              <Button type="submit" className="shrink-0 rounded-xl px-4">
                 <Send className="h-4 w-4" />
               </Button>
             </div>

@@ -67,7 +67,7 @@ export function HeroVisual() {
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-[#171c19]">
                     <motion.div
-                      className="h-full rounded-full bg-gradient-to-r from-[#949d6a] to-[#f6ca83]"
+                      className="h-full rounded-full bg-primary/80"
                       initial={reduce ? false : { width: 0 }}
                       animate={{ width: row.w }}
                       transition={{ ...springBouncy, delay: 0.35 + i * 0.1 }}
@@ -80,7 +80,7 @@ export function HeroVisual() {
 
           {/* right: answer/citation panel */}
           <div className="flex flex-col gap-3">
-            <div className="flex-1 rounded-xl border border-[#949d6a]/25 bg-gradient-to-b from-[#242d27]/80 to-[#171c19]/90 p-3">
+            <div className="flex-1 rounded-xl border border-[#949d6a]/25 bg-card/80 p-3">
               <div className="mb-2 flex items-center gap-2">
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#d0d38f]/20 text-[#f6ca83] light:text-[#8a6524]">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -124,7 +124,7 @@ export function HeroVisual() {
                   {[40, 65, 45, 80, 55, 90].map((h, i) => (
                     <motion.span
                       key={i}
-                      className="w-1.5 rounded-full bg-gradient-to-t from-[#949d6a] to-[#f6ca83]"
+                      className="w-1.5 rounded-full bg-primary/70"
                       initial={reduce ? false : { height: 0 }}
                       animate={{ height: `${h}%` }}
                       transition={{ ...springSnappy, delay: 0.5 + i * 0.04 }}

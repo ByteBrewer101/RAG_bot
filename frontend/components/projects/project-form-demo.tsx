@@ -39,9 +39,10 @@ const EMBEDDING_MODELS = [
 type CreateProjectDialogProps = {
   onCreated?: (project: Project) => void;
   triggerClassName?: string;
+  trigger?: React.ReactNode;
 };
 
-export function CreateProjectDialog({ onCreated, triggerClassName }: CreateProjectDialogProps) {
+export function CreateProjectDialog({ onCreated, triggerClassName, trigger }: CreateProjectDialogProps) {
   const { session } = useAuth();
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
@@ -105,9 +106,11 @@ export function CreateProjectDialog({ onCreated, triggerClassName }: CreateProje
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button className={triggerClassName ?? "gap-2 rounded-xl bg-[image:var(--gradient-primary)] text-[color:var(--primary-foreground)] hover:bg-[image:var(--gradient-primary-hover)]"}>
-          <Plus className="h-4 w-4" /> New project
-        </Button>
+        {trigger ?? (
+          <Button className={triggerClassName ?? "gap-2 rounded-xl"}>
+            <Plus className="h-4 w-4" /> New project
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="border-border/70 bg-card/95 backdrop-blur-xl">
         <DialogTitle>Create project</DialogTitle>
@@ -189,7 +192,7 @@ export function CreateProjectDialog({ onCreated, triggerClassName }: CreateProje
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} className="border-border/70 bg-background/40" disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting} className="rounded-xl bg-[image:var(--gradient-primary)] text-[color:var(--primary-foreground)] hover:bg-[image:var(--gradient-primary-hover)]">
+            <Button type="submit" disabled={isSubmitting} className="rounded-xl">
               {isSubmitting ? "Creating..." : "Create project"}
             </Button>
           </div>

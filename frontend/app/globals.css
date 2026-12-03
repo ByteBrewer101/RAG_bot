@@ -33,8 +33,7 @@
   --ring: #d0d38f;
   --radius: 0.75rem;
 
-  --gradient-primary: linear-gradient(135deg, #949d6a 0%, #d0d38f 100%);
-  --gradient-primary-hover: linear-gradient(135deg, #a3ab76 0%, #dce08f 100%);
+
 
   --font-sans: var(--font-inter);
   --font-mono: var(--font-jetbrains-mono);
@@ -62,8 +61,7 @@
   --input: #c7ccb5;
   --ring: #949d6a;
 
-  --gradient-primary: linear-gradient(135deg, #9cafb7 0%, #adb993 100%);
-  --gradient-primary-hover: linear-gradient(135deg, #aabac1 0%, #bcc7a3 100%);
+
 }
 
 @theme inline {

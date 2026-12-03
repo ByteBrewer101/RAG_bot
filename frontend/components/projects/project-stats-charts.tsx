@@ -5,12 +5,6 @@ type ProjectStatsChartsProps = {
   projects: ProjectRegistryEntry[];
 };
 
-function formatDate(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Unknown";
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
 function StatusDonut({ projects }: { projects: ProjectRegistryEntry[] }) {
   const active = projects.filter((p) => p.is_active).length;
   const inactive = projects.length - active;
@@ -73,9 +67,6 @@ function StatusDonut({ projects }: { projects: ProjectRegistryEntry[] }) {
 export function ProjectStatsCharts({ projects }: ProjectStatsChartsProps) {
   const active = projects.filter((p) => p.is_active).length;
   const inactive = projects.length - active;
-  const recent = [...projects]
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-    .slice(0, 5);
 
   return (
     <div className="space-y-4">
@@ -99,29 +90,6 @@ export function ProjectStatsCharts({ projects }: ProjectStatsChartsProps) {
             </div>
           </div>
           <StatusDonut projects={projects} />
-        </CardContent>
-      </Card>
-
-      <Card className="border-border/60 bg-card/45 backdrop-blur-sm">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Recently updated</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {recent.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Projects you create will appear here.</p>
-          ) : (
-            <div className="space-y-3">
-              {recent.map((project) => (
-                <div key={project.id} className="flex items-center justify-between gap-3 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-foreground">{project.name}</p>
-                    <p className="text-xs text-muted-foreground">{project.is_active ? "Active" : "Inactive"}</p>
-                  </div>
-                  <span className="shrink-0 text-xs text-muted-foreground">{formatDate(project.updated_at)}</span>
-                </div>
-              ))}
-            </div>
-          )}
         </CardContent>
       </Card>
     </div>

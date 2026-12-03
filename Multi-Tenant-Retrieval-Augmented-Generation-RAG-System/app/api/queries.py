@@ -4,7 +4,7 @@ Query and RAG API routes
 import logging
 import time
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, status, BackgroundTasks
+from fastapi import APIRouter, HTTPException, status, BackgroundTasks, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from uuid import uuid4
@@ -15,11 +15,16 @@ from app.schemas.query import (
 )
 from app.dependencies import (
     CurrentUserDep, CurrentTenantDep, DatabaseDep,
-    VectorServiceDep, LLMServiceDep, EmbeddingServiceDep, ProjectServiceDep
+    VectorServiceDep, LLMServiceDep, EmbeddingServiceDep, ProjectServiceDep,
+    ChatAuthContextDep,
 )
+from app.api.sdk import _enforce_tenant_daily_quota, enforce_sdk_rate_limit
+from app.config import settings
 from app.models.query import Query, QueryResponse as QueryResponseModel
 
 logger = logging.getLogger(__name__)
+
+OUT_OF_CONTEXT_MESSAGE = "this conversation is out of context for me"
 
 router = APIRouter(prefix="/queries", tags=["Queries & RAG"])
 
@@ -146,213 +151,37 @@ async def debug_search_test(
         }
 
 
-@router.post("/rag", response_model=RAGResponse)
-async def generate_rag_response(
-    rag_request: RAGRequest,
-    current_user: CurrentUserDep,
-    current_tenant: CurrentTenantDep,
-    db: DatabaseDep,
-    vector_service: VectorServiceDep,
-    llm_service: LLMServiceDep,
-    embedding_service: EmbeddingServiceDep,
-    project_service: ProjectServiceDep,
-):
-    """
-    Generate RAG response with retrieved context
-    """
-    start_time = time.time()
-    
-    try:
-        project = project_service.get_project_or_404(
-            db=db,
-            project_id=str(rag_request.project_id),
-            tenant_id=str(current_tenant.id),
-        )
-        if not project.is_active:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Project is not active")
-
-        collection_name = vector_service.get_project_collection_name(str(project.id))
-        embedding_dimension = embedding_service.get_embedding_dimension(model_name=project.embedding_model)
-        await vector_service.init_collection(collection_name=collection_name, embedding_dimension=embedding_dimension)
-
-        # Generate query embedding using project embedding model
-        query_embedding = await embedding_service.embed_text(
-            rag_request.query,
-            model_name=project.embedding_model,
-        )
-        
-        # Build filter conditions for document retrieval
-        filter_conditions = {"project_id": str(project.id)}
-        if rag_request.document_ids:
-            # If multiple IDs are provided, vector service supports exact match; for now filter post-hoc.
-            pass
-        
-        # Retrieve relevant documents from vector store
-        search_results = await vector_service.search_documents(
-            tenant_id=str(current_tenant.id),
-            query_embedding=query_embedding,
-            limit=rag_request.max_chunks,
-            score_threshold=rag_request.score_threshold,
-            filter_conditions=filter_conditions,
-            collection_name=collection_name,
-        )
-
-        if rag_request.document_ids:
-            allowed = {str(doc_id) for doc_id in rag_request.document_ids}
-            search_results = [r for r in search_results if str(r.get("document_id")) in allowed]
-        
-        # Format context documents
-        context_documents = []
-        context_text_parts = []
-        
-        for result in search_results:
-            context_doc = ContextDocument(
-                chunk_id=str(result["id"]) if result["id"] else str(uuid4()),
-                document_id=str(result["document_id"]) if result["document_id"] else str(uuid4()),
-                score=result["score"],
-                text=result["text"],
-                source=result.get("source") or result.get("metadata", {}).get("filename") or "Unknown",
-                page_number=result.get("page_number"),
-                chunk_index=result["chunk_index"],
-                doc_metadata=result["metadata"]
-            )
-            context_documents.append(context_doc)
-            context_text_parts.append(result["text"])
-        
-        # Prepare context for LLM
-        context_used = "\n\n".join(context_text_parts)
-        
-        # Use project's LLM configuration if not specified
-        llm_provider = rag_request.llm_provider or project.llm_provider
-        llm_model = rag_request.llm_model or project.llm_model
-        
-        # Generate LLM response
-        llm_response = await llm_service.generate_rag_response(
-            query=rag_request.query,
-            context_documents=[doc.dict() for doc in context_documents],
-            provider=llm_provider,
-            model=llm_model,
-            system_prompt=rag_request.system_prompt,
-            temperature=rag_request.temperature,
-            max_tokens=rag_request.max_tokens,
-            stream=False  # Non-streaming for this endpoint
-        )
-        
-        processing_time = (time.time() - start_time) * 1000
-        
-        # Create query record
-        query_record = Query(
-            tenant_id=current_tenant.id,
-            user_id=current_user.id,
-            query_text=rag_request.query,
-            query_type="rag",
-            processing_time_ms=processing_time,
-            status="completed",
-            retrieved_chunks_count=len(context_documents),
-            retrieved_documents=[str(doc.document_id) for doc in context_documents],
-            similarity_threshold=rag_request.score_threshold,
-            llm_provider=llm_provider,
-            llm_model=llm_model,
-            input_tokens=llm_response.usage.get("prompt_tokens", 0),
-            output_tokens=llm_response.usage.get("completion_tokens", 0),
-            total_tokens=llm_response.usage.get("total_tokens", 0),
-            estimated_cost=0.0,  # Would calculate based on provider pricing
-            session_id=rag_request.session_id,
-            conversation_turn=rag_request.conversation_turn,
-            query_metadata={"rag_request": rag_request.model_dump(mode='json'), "project_id": str(project.id)}
-        )
-        
-        db.add(query_record)
-        db.commit()
-        db.refresh(query_record)
-        
-        # Create response record
-        response_record = QueryResponseModel(
-            query_id=query_record.id,
-            response_text=llm_response.content,
-            response_format="text",
-            context_used=context_used,
-            context_chunks=[str(doc.chunk_id) for doc in context_documents],
-            confidence_score=None,  # Could be calculated based on retrieval scores
-            source_attribution=[doc.source for doc in context_documents],
-            contains_citations=False,  # Could be analyzed
-            fact_checked=False
-        )
-        
-        db.add(response_record)
-        db.commit()
-        
-        # Build response
-        rag_response = RAGResponse(
-            query_id=query_record.id,
-            query=rag_request.query,
-            response=llm_response.content,
-            context_documents=context_documents,
-            context_used=context_used,
-            processing_time_ms=processing_time,
-            llm_provider=llm_provider,
-            llm_model=llm_model,
-            input_tokens=llm_response.usage.get("prompt_tokens", 0),
-            output_tokens=llm_response.usage.get("completion_tokens", 0),
-            total_tokens=llm_response.usage.get("total_tokens", 0),
-            estimated_cost=0.0,
-            confidence_score=None,
-            source_attribution=list(set(doc.source for doc in context_documents)),
-            contains_citations=False,
-            session_id=rag_request.session_id,
-            conversation_turn=rag_request.conversation_turn,
-            created_at=query_record.created_at
-        )
-        
-        logger.info(f"RAG query completed for user {current_user.email}: {query_record.id}")
-        return rag_response
-        
-    except Exception as e:
-        logger.error(f"RAG query failed: {e}")
-        
-        # Record failed query
-        try:
-            failed_query = Query(
-                tenant_id=current_tenant.id,
-                user_id=current_user.id,
-                query_text=rag_request.query,
-                query_type="rag",
-                processing_time_ms=(time.time() - start_time) * 1000,
-                status="failed",
-                query_metadata={"error": str(e), "rag_request": rag_request.model_dump(mode='json'), "project_id": str(rag_request.project_id)}
-            )
-            db.add(failed_query)
-            db.commit()
-        except:
-            pass  # Don't fail twice
-        
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="RAG query failed"
-        )
-
-
 @router.post("/rag/stream")
 async def generate_rag_response_stream(
     rag_request: RAGRequest,
-    current_user: CurrentUserDep,
-    current_tenant: CurrentTenantDep,
+    raw_request: Request,
     db: DatabaseDep,
     vector_service: VectorServiceDep,
     llm_service: LLMServiceDep,
     embedding_service: EmbeddingServiceDep,
     project_service: ProjectServiceDep,
+    ctx: ChatAuthContextDep,
 ):
     """
     Generate streaming RAG response
     """
     try:
-        project = project_service.get_project_or_404(
-            db=db,
-            project_id=str(rag_request.project_id),
-            tenant_id=str(current_tenant.id),
-        )
-        if not project.is_active:
+        if ctx.auth_type == "publishable_key":
+            project = ctx.project
+            enforce_sdk_rate_limit(raw_request, project)
+            _enforce_tenant_daily_quota(db, ctx.tenant)
+        else:
+            if not rag_request.project_id:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="project_id is required for JWT-authenticated requests",
+                )
+            project = project_service.get_project_or_404(
+                db=db,
+                project_id=str(rag_request.project_id),
+                tenant_id=str(ctx.tenant.id),
+            )
+        if not project or not project.is_active:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Project is not active")
 
         collection_name = vector_service.get_project_collection_name(str(project.id))
@@ -368,7 +197,7 @@ async def generate_rag_response_stream(
         # Retrieve relevant documents
         filter_conditions = {"project_id": str(project.id)}
         search_results = await vector_service.search_documents(
-            tenant_id=str(current_tenant.id),
+            tenant_id=str(ctx.tenant.id),
             query_embedding=query_embedding,
             limit=rag_request.max_chunks,
             score_threshold=rag_request.score_threshold,
@@ -379,6 +208,30 @@ async def generate_rag_response_stream(
             allowed = {str(doc_id) for doc_id in rag_request.document_ids}
             search_results = [r for r in search_results if str(r.get("document_id")) in allowed]
         
+        # Short-circuit when retrieval is empty or only vaguely relevant.
+        top_score = max((float(r.get("score", 0.0) or 0.0) for r in search_results), default=0.0)
+        llm_provider = rag_request.llm_provider or project.llm_provider
+        llm_model = rag_request.llm_model or project.llm_model
+        if not search_results or top_score < settings.rag_min_relevance_score:
+            logger.info(
+                "Streaming RAG query out of context for user %s (%s): top_score=%s floor=%s",
+                ctx.user.email, ctx.auth_type, top_score, settings.rag_min_relevance_score,
+            )
+
+            async def out_of_context_stream():
+                yield f"data: {OUT_OF_CONTEXT_MESSAGE}\n\n"
+                yield "data: [DONE]\n\n"
+
+            return StreamingResponse(
+                out_of_context_stream(),
+                media_type="text/plain",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "Connection": "keep-alive",
+                    "Content-Type": "text/plain; charset=utf-8"
+                }
+            )
+
         # Format context documents
         context_documents = [
             {
@@ -393,11 +246,7 @@ async def generate_rag_response_stream(
             }
             for result in search_results
         ]
-        
-        # Use project's LLM configuration if not specified
-        llm_provider = rag_request.llm_provider or project.llm_provider
-        llm_model = rag_request.llm_model or project.llm_model
-        
+
         # Generate streaming response
         response_stream = await llm_service.generate_rag_response(
             query=rag_request.query,

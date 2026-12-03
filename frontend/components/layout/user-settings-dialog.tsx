@@ -157,7 +157,7 @@ export function UserSettingsDialog({ open, onOpenChange }: UserSettingsDialogPro
                     <Button
                       onClick={handleSaveProfile}
                       disabled={!hasProfileChanges}
-                      className="bg-[image:var(--gradient-primary)] text-[color:var(--primary-foreground)] hover:bg-[image:var(--gradient-primary-hover)]"
+                      className=""
                     >
                       Save profile
                     </Button>

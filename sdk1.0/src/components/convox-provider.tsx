@@ -1,5 +1,5 @@
 import { createContext, useMemo } from "react";
-import { resolvePublicKey, missingPublicKeyMessage } from "../lib/env";
+import { missingApiUrlMessage, missingPublicKeyMessage, resolveApiUrl, resolvePublicKey } from "../lib/env";
 import { createDefaultTransport } from "../lib/transport";
 import type { ChatMessage, ConvoxContextValue, ConvoxProviderProps } from "../types";
 
@@ -18,6 +18,7 @@ export const DEFAULT_INITIAL_MESSAGES: ChatMessage[] = [
 export function ConvoxProvider({
   children,
   publicKey,
+  apiUrl,
   transport,
   title = "Convox",
   subtitle = "How can we help?",
@@ -26,23 +27,27 @@ export function ConvoxProvider({
   theme = "light",
 }: ConvoxProviderProps) {
   const resolvedKey = resolvePublicKey(publicKey);
+  const resolvedApiUrl = resolveApiUrl(apiUrl);
 
   const value = useMemo<ConvoxContextValue>(() => {
     return {
       publicKey: resolvedKey ?? "",
-      transport: transport ?? createDefaultTransport(),
+      transport: transport ?? createDefaultTransport({ apiUrl: resolvedApiUrl }),
       title,
       subtitle,
       placeholder,
       initialMessages,
       theme,
     };
-  }, [resolvedKey, transport, title, subtitle, placeholder, initialMessages, theme]);
+  }, [resolvedKey, resolvedApiUrl, transport, title, subtitle, placeholder, initialMessages, theme]);
 
   if (!resolvedKey) {
     // Keep rendering children; widget will show a clear configuration state.
     // This avoids hard-crashing host apps during setup.
     console.warn(missingPublicKeyMessage());
+  }
+  if (!transport && !resolvedApiUrl) {
+    console.warn(missingApiUrlMessage());
   }
 
   return <ConvoxContext.Provider value={value}>{children}</ConvoxContext.Provider>;

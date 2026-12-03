@@ -71,7 +71,7 @@ type RequestOptions = Omit<RequestInit, "body"> & {
   auth?: boolean;
 };
 
-function notifyUnauthorized() {
+export function notifyUnauthorized() {
   if (typeof window === "undefined") return;
   clearSession();
   window.dispatchEvent(new Event(AUTH_UNAUTHORIZED_EVENT));
@@ -81,8 +81,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const { body, auth = false, headers, ...init } = options;
   const requestHeaders = new Headers(headers);
   let attachedAuthToken = false;
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
 
-  if (body !== undefined && !requestHeaders.has("Content-Type")) {
+  if (body !== undefined && !isFormData && !requestHeaders.has("Content-Type")) {
     requestHeaders.set("Content-Type", "application/json");
   }
   if (!requestHeaders.has("Accept")) {
@@ -103,7 +104,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     response = await fetch(url, {
       ...init,
       headers: requestHeaders,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body),
     });
   } catch (error) {
     if (error instanceof Error) {

@@ -18,6 +18,7 @@ class DocumentResponse(BaseModel):
     """Schema for document response"""
     id: UUID
     tenant_id: UUID
+    project_id: UUID
     filename: str
     original_filename: str
     content_type: str

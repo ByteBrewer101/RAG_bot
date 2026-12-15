@@ -2,21 +2,16 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, Building2, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { useReducedMotion } from "framer-motion";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { loginSchema, zodFieldErrors, type LoginFormValues } from "@/lib/validations/auth";
+import { cn } from "@/lib/utils";
 
 type LoginField = keyof LoginFormValues | "form";
 
 export function LoginForm() {
   const { login } = useAuth();
-  const reduce = useReducedMotion();
   const [values, setValues] = React.useState<LoginFormValues>({
     email: "",
     password: "",
@@ -56,95 +51,99 @@ export function LoginForm() {
     }
   };
 
-  const reveal = (delay: number) =>
-    reduce
-      ? {}
-      : {
-          initial: { opacity: 0, y: 10 },
-          animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1], delay },
-        };
-
-  const fieldClass =
-    "h-11 rounded-xl border-border/70 bg-background/40 pl-10 transition-[border-color,box-shadow,background-color] duration-200 focus-visible:bg-background/70 focus-visible:shadow-[0_0_0_4px_color-mix(in_oklab,var(--ring),transparent_82%)]";
-  const iconClass = "pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground";
+  const inputClass =
+    "h-12 w-full rounded-[8px] border border-border/80 bg-card px-4 text-[15px] text-foreground outline-none transition-[border-color,box-shadow,background-color] placeholder:text-muted-foreground/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60";
+  const labelClass = "mb-2 block text-[13px] font-medium text-foreground/85";
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-      <AnimatePresence initial={false}>
-        {errors.form ? (
-          <motion.div
-            initial={reduce ? false : { opacity: 0, y: -6, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: "auto" }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, height: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="rounded-xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive" role="alert">
-              {errors.form}
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+    <div className="w-full">
+      <div className="mb-6 text-center">
+        <h1 className="font-[family-name:var(--font-caveat)] text-5xl leading-[0.95] tracking-tight text-foreground sm:text-[3.5rem]">
+          <span className="block">Holla,</span>
+          <span className="block">Welcome Back</span>
+        </h1>
+        <p className="mt-3 text-[15px] text-muted-foreground">
+          Log in to continue to your workspace.
+        </p>
+      </div>
 
-      <motion.div className="space-y-2" {...reveal(0.02)}>
-        <Label htmlFor="email" className="text-[13px] text-foreground/85">Email</Label>
-        <div className="relative">
-          <Mail className={iconClass} />
-          <Input
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {errors.form ? (
+          <div
+            className="rounded-[10px] border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+            role="alert"
+          >
+            {errors.form}
+          </div>
+        ) : null}
+
+        <div>
+          <label htmlFor="email" className={labelClass}>
+            Email
+          </label>
+          <input
             id="email"
             name="email"
             type="email"
             autoComplete="email"
-            placeholder="you@company.com"
+            placeholder="stanley@gmail.com"
             value={values.email}
             onChange={onChange("email")}
             aria-invalid={Boolean(errors.email)}
+            aria-describedby={errors.email ? "email-error" : undefined}
             disabled={isSubmitting}
-            className={fieldClass}
+            className={cn(inputClass, errors.email && "border-destructive/50 focus:border-destructive/60 focus:ring-destructive/10")}
           />
+          {errors.email ? (
+            <p id="email-error" className="mt-1.5 text-xs text-destructive">
+              {errors.email}
+            </p>
+          ) : null}
         </div>
-        {errors.email ? <p className="text-xs text-destructive">{errors.email}</p> : null}
-      </motion.div>
 
-      <motion.div className="space-y-2" {...reveal(0.07)}>
-        <Label htmlFor="password" className="text-[13px] text-foreground/85">Password</Label>
-        <div className="relative">
-          <Lock className={iconClass} />
-          <Input
-            id="password"
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            placeholder="Enter password"
-            value={values.password}
-            onChange={onChange("password")}
-            aria-invalid={Boolean(errors.password)}
-            disabled={isSubmitting}
-            className={`${fieldClass} pr-11`}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 rounded-lg text-muted-foreground hover:text-foreground"
-            onClick={() => setShowPassword((v) => !v)}
-            aria-label={showPassword ? "Hide password" : "Show password"}
-            disabled={isSubmitting}
-            tabIndex={-1}
-          >
-            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </Button>
+        <div>
+          <label htmlFor="password" className={labelClass}>
+            Password
+          </label>
+          <div className="relative">
+            <input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="•••••••••••"
+              value={values.password}
+              onChange={onChange("password")}
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? "password-error" : undefined}
+              disabled={isSubmitting}
+              className={cn(inputClass, "pr-12", errors.password && "border-destructive/50 focus:border-destructive/60 focus:ring-destructive/10")}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="absolute right-3 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              disabled={isSubmitting}
+              tabIndex={-1}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          {errors.password ? (
+            <p id="password-error" className="mt-1.5 text-xs text-destructive">
+              {errors.password}
+            </p>
+          ) : null}
         </div>
-        {errors.password ? <p className="text-xs text-destructive">{errors.password}</p> : null}
-      </motion.div>
 
-      <motion.div className="space-y-2" {...reveal(0.12)}>
-        <Label htmlFor="tenant_identifier" className="text-[13px] text-foreground/85">
-          Workspace <span className="font-normal text-muted-foreground">(optional)</span>
-        </Label>
-        <div className="relative">
-          <Building2 className={iconClass} />
-          <Input
+        {/* Workspace / tenant (kept for multi-tenant login) */}
+        <div>
+          <label htmlFor="tenant_identifier" className={labelClass}>
+            Workspace <span className="font-normal text-muted-foreground">(optional)</span>
+          </label>
+          <input
             id="tenant_identifier"
             name="tenant_identifier"
             type="text"
@@ -153,39 +152,52 @@ export function LoginForm() {
             value={values.tenant_identifier ?? ""}
             onChange={onChange("tenant_identifier")}
             aria-invalid={Boolean(errors.tenant_identifier)}
+            aria-describedby={errors.tenant_identifier ? "tenant-error" : undefined}
             disabled={isSubmitting}
-            className={fieldClass}
+            className={cn(inputClass, errors.tenant_identifier && "border-destructive/50 focus:border-destructive/60 focus:ring-destructive/10")}
           />
+          {errors.tenant_identifier ? (
+            <p id="tenant-error" className="mt-1.5 text-xs text-destructive">
+              {errors.tenant_identifier}
+            </p>
+          ) : null}
         </div>
-        {errors.tenant_identifier ? <p className="text-xs text-destructive">{errors.tenant_identifier}</p> : null}
-      </motion.div>
 
-      <motion.div {...reveal(0.17)} className="pt-1">
-        <Button
-          type="submit"
-          className="group h-11 w-full rounded-xl gap-2 text-[15px] transition-all duration-300 hover:shadow-[0_12px_30px_-12px_color-mix(in_oklab,var(--primary),transparent_35%)]"
-          disabled={isSubmitting}
-        >
-          {isSubmitting ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Signing in
-            </>
-          ) : (
-            <>
-              Sign in
-              <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
-            </>
-          )}
-        </Button>
-      </motion.div>
+        <div className="pt-2">
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="inline-flex h-12 w-full items-center justify-center rounded-[10px] bg-primary px-8 text-[15px] font-semibold text-primary-foreground shadow-[0_8px_20px_-10px_color-mix(in_oklab,var(--primary),transparent_35%)] transition-all hover:brightness-105 hover:shadow-[0_12px_28px_-10px_color-mix(in_oklab,var(--primary),transparent_30%)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Logging in
+              </>
+            ) : (
+              "Log in"
+            )}
+          </button>
+        </div>
 
-      <motion.p {...reveal(0.22)} className="pt-2 text-center text-sm text-muted-foreground">
-        Don&apos;t have an account?{" "}
-        <Link href="/signup" className="font-medium text-primary underline-offset-4 transition-colors hover:text-primary/80 hover:underline">
-          Sign up
-        </Link>
-      </motion.p>
-    </form>
+        <div className="flex flex-col items-start gap-2 pt-2 text-[14px] sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <p className="text-muted-foreground">
+            Don&apos;t have an account?{" "}
+            <Link
+              href="/signup"
+              className="font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:underline"
+            >
+              Sign up
+            </Link>
+          </p>
+          <Link
+            href="/forgot-password"
+            className="shrink-0 font-medium text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:underline"
+          >
+            Forgot Password?
+          </Link>
+        </div>
+      </form>
+    </div>
   );
 }

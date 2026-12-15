@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "black-liquid-glass": {
+      "commit": "f83641b8d988b3fb63e20365fd3d47d9cb29dbb7",
+      "computedHash": "3a2441479c52d31676258d99761a2b5a588395b4c57f6904298f23dda181ed26",
+      "skillPath": "agent-skills/ui/black-liquid-glass/SKILL.md",
+      "source": "MengTo/Skills",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -1,6 +1,7 @@
 import type { AuthSession, LoginResponse, SignupResponse } from "@/types/auth";
 
 export const AUTH_SESSION_KEY = "convox.auth";
+export const AUTH_REMEMBER_KEY = "convox.auth.remember";
 
 function isBrowser() {
   return typeof window !== "undefined";
@@ -8,6 +9,26 @@ function isBrowser() {
 
 function computeExpiresAt(expiresIn: number): number {
   return Date.now() + Math.max(0, expiresIn) * 1000;
+}
+
+function readSessionFrom(storage: Storage): AuthSession | null {
+  try {
+    const raw = storage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AuthSession> | null;
+    if (!parsed || typeof parsed !== "object") return null;
+    if (
+      typeof parsed.access_token !== "string" ||
+      typeof parsed.expires_at !== "number" ||
+      !parsed.user ||
+      !parsed.tenant
+    ) {
+      return null;
+    }
+    return parsed as AuthSession;
+  } catch {
+    return null;
+  }
 }
 
 export function toAuthSession(
@@ -26,33 +47,41 @@ export function toAuthSession(
 
 export function getSession(): AuthSession | null {
   if (!isBrowser()) return null;
-  try {
-    const raw = window.sessionStorage.getItem(AUTH_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<AuthSession> | null;
-    if (!parsed || typeof parsed !== "object") return null;
-    if (
-      typeof parsed.access_token !== "string" ||
-      typeof parsed.expires_at !== "number" ||
-      !parsed.user ||
-      !parsed.tenant
-    ) {
-      return null;
-    }
-    return parsed as AuthSession;
-  } catch {
-    return null;
-  }
+  return readSessionFrom(window.sessionStorage) ?? readSessionFrom(window.localStorage);
 }
 
-export function setSession(session: AuthSession): void {
+export type SetSessionOptions = {
+  remember?: boolean;
+};
+
+export function setSession(session: AuthSession, options: SetSessionOptions = {}): void {
   if (!isBrowser()) return;
-  window.sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+  const value = JSON.stringify(session);
+  if (options.remember) {
+    window.localStorage.setItem(AUTH_SESSION_KEY, value);
+    window.localStorage.setItem(AUTH_REMEMBER_KEY, "1");
+    window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+  } else {
+    window.sessionStorage.setItem(AUTH_SESSION_KEY, value);
+    window.localStorage.removeItem(AUTH_SESSION_KEY);
+    window.localStorage.removeItem(AUTH_REMEMBER_KEY);
+  }
 }
 
 export function clearSession(): void {
   if (!isBrowser()) return;
   window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+  window.localStorage.removeItem(AUTH_SESSION_KEY);
+  window.localStorage.removeItem(AUTH_REMEMBER_KEY);
+}
+
+export function getRememberPreference(): boolean {
+  if (!isBrowser()) return false;
+  try {
+    return window.localStorage.getItem(AUTH_REMEMBER_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 export function getAccessToken(): string | null {

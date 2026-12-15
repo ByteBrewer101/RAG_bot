@@ -2,25 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Building2,
-  Eye,
-  EyeOff,
-  Globe,
-  Loader2,
-  Lock,
-  Mail,
-  User,
-} from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { useReducedMotion } from "framer-motion";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { signupSchema, zodFieldErrors, type SignupFormValues } from "@/lib/validations/auth";
+import { cn } from "@/lib/utils";
 
 type SignupField = keyof SignupFormValues | "form";
 
@@ -34,7 +20,6 @@ const initialValues: SignupFormValues = {
 
 export function SignupForm() {
   const { signup } = useAuth();
-  const reduce = useReducedMotion();
   const [values, setValues] = React.useState<SignupFormValues>(initialValues);
   const [errors, setErrors] = React.useState<Partial<Record<SignupField, string>>>({});
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -72,71 +57,64 @@ export function SignupForm() {
     }
   };
 
-  const reveal = (delay: number) =>
-    reduce
-      ? {}
-      : {
-          initial: { opacity: 0, y: 10 },
-          animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1], delay },
-        };
-
-  const fieldClass =
-    "h-11 rounded-xl border-border/70 bg-background/40 pl-10 transition-[border-color,box-shadow,background-color] duration-200 focus-visible:bg-background/70 focus-visible:shadow-[0_0_0_4px_color-mix(in_oklab,var(--ring),transparent_82%)]";
+  const inputClass =
+    "h-12 w-full rounded-[8px] border border-border/80 bg-card px-4 text-[15px] text-foreground outline-none transition-[border-color,box-shadow,background-color] placeholder:text-muted-foreground/70 focus:border-primary/60 focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60";
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-      <AnimatePresence initial={false}>
-        {errors.form ? (
-          <motion.div
-            initial={reduce ? false : { opacity: 0, y: -6, height: 0 }}
-            animate={{ opacity: 1, y: 0, height: "auto" }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, height: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="rounded-xl border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive" role="alert">
-              {errors.form}
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+    <div className="w-full">
+      <div className="mb-6 text-center">
+        <h1 className="font-[family-name:var(--font-caveat)] text-5xl leading-[0.95] tracking-tight text-foreground sm:text-[3.5rem]">
+          <span className="block">Create your</span>
+          <span className="block">Workspace</span>
+        </h1>
+        <p className="mt-3 text-[15px] text-muted-foreground">
+          Set up your organization and admin account to get started.
+        </p>
+      </div>
 
-      <motion.div className="grid gap-4 sm:grid-cols-2" {...reveal(0.02)}>
-        <Field label="Organization" htmlFor="organization_name" error={errors.organization_name}>
-          <IconInput icon={Building2}>
-            <Input
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {errors.form ? (
+          <div
+            className="rounded-[10px] border border-destructive/25 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+            role="alert"
+          >
+            {errors.form}
+          </div>
+        ) : null}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Organization name" htmlFor="organization_name" error={errors.organization_name}>
+            <input
               id="organization_name"
               name="organization_name"
               placeholder="Acme Inc."
               value={values.organization_name}
               onChange={onChange("organization_name")}
               aria-invalid={Boolean(errors.organization_name)}
+              aria-describedby={errors.organization_name ? "organization_name-error" : undefined}
               disabled={isSubmitting}
-              className={fieldClass}
+              className={cn(inputClass, errors.organization_name && "border-destructive/50 focus:border-destructive/60 focus:ring-destructive/10")}
             />
-          </IconInput>
-        </Field>
+          </Field>
 
-        <Field label="Subdomain" htmlFor="subdomain" error={errors.subdomain} optional>
-          <IconInput icon={Globe}>
-            <Input
+          <Field label="Subdomain" htmlFor="subdomain" error={errors.subdomain} optional>
+            <input
               id="subdomain"
               name="subdomain"
               placeholder="acme"
               value={values.subdomain ?? ""}
               onChange={onChange("subdomain")}
               aria-invalid={Boolean(errors.subdomain)}
+              aria-describedby={errors.subdomain ? "subdomain-error" : undefined}
               disabled={isSubmitting}
-              className={fieldClass}
+              className={cn(inputClass, errors.subdomain && "border-destructive/50 focus:border-destructive/60 focus:ring-destructive/10")}
             />
-          </IconInput>
-        </Field>
-      </motion.div>
+          </Field>
+        </div>
 
-      <motion.div className="grid gap-4 sm:grid-cols-2" {...reveal(0.07)}>
-        <Field label="Admin username" htmlFor="admin_username" error={errors.admin_username}>
-          <IconInput icon={User}>
-            <Input
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Admin username" htmlFor="admin_username" error={errors.admin_username}>
+            <input
               id="admin_username"
               name="admin_username"
               autoComplete="username"
@@ -144,15 +122,14 @@ export function SignupForm() {
               value={values.admin_username}
               onChange={onChange("admin_username")}
               aria-invalid={Boolean(errors.admin_username)}
+              aria-describedby={errors.admin_username ? "admin_username-error" : undefined}
               disabled={isSubmitting}
-              className={fieldClass}
+              className={cn(inputClass, errors.admin_username && "border-destructive/50 focus:border-destructive/60 focus:ring-destructive/10")}
             />
-          </IconInput>
-        </Field>
+          </Field>
 
-        <Field label="Admin email" htmlFor="admin_email" error={errors.admin_email}>
-          <IconInput icon={Mail}>
-            <Input
+          <Field label="Admin email" htmlFor="admin_email" error={errors.admin_email}>
+            <input
               id="admin_email"
               name="admin_email"
               type="email"
@@ -161,17 +138,16 @@ export function SignupForm() {
               value={values.admin_email}
               onChange={onChange("admin_email")}
               aria-invalid={Boolean(errors.admin_email)}
+              aria-describedby={errors.admin_email ? "admin_email-error" : undefined}
               disabled={isSubmitting}
-              className={fieldClass}
+              className={cn(inputClass, errors.admin_email && "border-destructive/50 focus:border-destructive/60 focus:ring-destructive/10")}
             />
-          </IconInput>
-        </Field>
-      </motion.div>
+          </Field>
+        </div>
 
-      <motion.div {...reveal(0.12)}>
         <Field label="Password" htmlFor="admin_password" error={errors.admin_password}>
-          <IconInput icon={Lock}>
-            <Input
+          <div className="relative">
+            <input
               id="admin_password"
               name="admin_password"
               type={showPassword ? "text" : "password"}
@@ -180,52 +156,52 @@ export function SignupForm() {
               value={values.admin_password}
               onChange={onChange("admin_password")}
               aria-invalid={Boolean(errors.admin_password)}
+              aria-describedby={errors.admin_password ? "admin_password-error" : undefined}
               disabled={isSubmitting}
-              className={`${fieldClass} pr-11`}
+              className={cn(inputClass, "pr-12", errors.admin_password && "border-destructive/50 focus:border-destructive/60 focus:ring-destructive/10")}
             />
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 rounded-lg text-muted-foreground hover:text-foreground"
               onClick={() => setShowPassword((v) => !v)}
+              className="absolute right-3 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
               disabled={isSubmitting}
               tabIndex={-1}
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </Button>
-          </IconInput>
+            </button>
+          </div>
         </Field>
-      </motion.div>
 
-      <motion.div {...reveal(0.17)} className="pt-1">
-        <Button
-          type="submit"
-          className="group h-11 w-full rounded-xl gap-2 text-[15px] transition-all duration-300 hover:shadow-[0_12px_30px_-12px_color-mix(in_oklab,var(--primary),transparent_35%)]"
-          disabled={isSubmitting}
-        >
-          {isSubmitting ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Creating workspace
-            </>
-          ) : (
-            <>
-              Create organization
-              <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
-            </>
-          )}
-        </Button>
-      </motion.div>
+        <div className="pt-2">
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="inline-flex h-12 w-full items-center justify-center rounded-[10px] bg-primary px-8 text-[15px] font-semibold text-primary-foreground shadow-[0_8px_20px_-10px_color-mix(in_oklab,var(--primary),transparent_35%)] transition-all hover:brightness-105 hover:shadow-[0_12px_28px_-10px_color-mix(in_oklab,var(--primary),transparent_30%)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/15 disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Creating workspace
+              </>
+            ) : (
+              "Create organization"
+            )}
+          </button>
+        </div>
 
-      <motion.p {...reveal(0.22)} className="pt-2 text-center text-sm text-muted-foreground">
-        Already have an account?{" "}
-        <Link href="/login" className="font-medium text-primary underline-offset-4 transition-colors hover:text-primary/80 hover:underline">
-          Log in
-        </Link>
-      </motion.p>
-    </form>
+        <p className="pt-2 text-center text-[14px] text-muted-foreground">
+          Already have an account?{" "}
+          <Link
+            href="/login"
+            className="font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:underline"
+          >
+            Log in
+          </Link>
+        </p>
+      </form>
+    </div>
   );
 }
 
@@ -243,28 +219,17 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-2">
-      <Label htmlFor={htmlFor} className="text-[13px] text-foreground/85">
+    <div>
+      <label htmlFor={htmlFor} className="mb-2 block text-[13px] font-medium text-foreground/85">
         {label}
         {optional ? <span className="font-normal text-muted-foreground"> (optional)</span> : null}
-      </Label>
+      </label>
       {children}
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
-    </div>
-  );
-}
-
-function IconInput({
-  icon: Icon,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="relative">
-      <Icon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-      {children}
+      {error ? (
+        <p id={`${htmlFor}-error`} className="mt-1.5 text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

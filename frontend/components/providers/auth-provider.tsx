@@ -6,6 +6,7 @@ import { authApi } from "@/lib/api/auth";
 import { ApiError, AUTH_UNAUTHORIZED_EVENT } from "@/lib/api/client";
 import {
   clearSession,
+  getRememberPreference,
   getSession,
   hasValidSession,
   setSession,
@@ -15,13 +16,17 @@ import type { AuthSession, LoginRequest, SignupRequest } from "@/types/auth";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
+type AuthActionOptions = {
+  remember?: boolean;
+};
+
 type AuthContextValue = {
   session: AuthSession | null;
   status: AuthStatus;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (payload: LoginRequest) => Promise<AuthSession>;
-  signup: (payload: SignupRequest) => Promise<AuthSession>;
+  login: (payload: LoginRequest, options?: AuthActionOptions) => Promise<AuthSession>;
+  signup: (payload: SignupRequest, options?: AuthActionOptions) => Promise<AuthSession>;
   refreshSession: () => Promise<AuthSession | null>;
   logout: () => void;
 };
@@ -70,27 +75,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(timeoutId);
   }, [status, session]);
 
-  const persistSession = React.useCallback((nextSession: AuthSession) => {
-    setSession(nextSession);
+  const persistSession = React.useCallback((nextSession: AuthSession, options?: AuthActionOptions) => {
+    setSession(nextSession, { remember: options?.remember });
     setSessionState(nextSession);
     setStatus("authenticated");
   }, []);
 
   const login = React.useCallback(
-    async (payload: LoginRequest) => {
+    async (payload: LoginRequest, options?: AuthActionOptions) => {
       const response = await authApi.login(payload);
       const nextSession = toAuthSession(response);
-      persistSession(nextSession);
+      persistSession(nextSession, options);
       return nextSession;
     },
     [persistSession],
   );
 
   const signup = React.useCallback(
-    async (payload: SignupRequest) => {
+    async (payload: SignupRequest, options?: AuthActionOptions) => {
       const response = await authApi.signup(payload);
       const nextSession = toAuthSession(response);
-      persistSession(nextSession);
+      persistSession(nextSession, options);
       return nextSession;
     },
     [persistSession],
@@ -100,7 +105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const response = await authApi.refreshToken();
       const nextSession = toAuthSession(response);
-      persistSession(nextSession);
+      persistSession(nextSession, { remember: getRememberPreference() });
       return nextSession;
     } catch (error) {
       // Clear local session only when auth is invalid/expired.

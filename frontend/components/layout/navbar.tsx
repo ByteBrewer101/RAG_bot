@@ -16,7 +16,13 @@ const navOptions = [
   { href: "/#workflow", label: "Workflow" },
 ];
 
-export function Navbar() {
+type NavbarProps = {
+  variant?: "landing" | "auth";
+  embedded?: boolean;
+};
+
+export function Navbar({ variant = "landing", embedded = false }: NavbarProps) {
+  const isAuth = variant === "auth";
   const clipId = useId().replace(/:/g, "");
   const { theme, isLight, toggleTheme } = useTheme();
   const [scrolled, setScrolled] = useState(false);
@@ -32,7 +38,7 @@ export function Navbar() {
   const edge = scrolled ? "border-border/70" : "border-border/55";
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-50 isolate">
+    <div className={cn("pointer-events-none isolate", embedded ? "relative z-10 w-full" : "fixed inset-x-0 top-0 z-50")}>
       <svg className="absolute h-0 w-0" aria-hidden="true" focusable="false">
         <defs>
           <clipPath id={clipId} clipPathUnits="objectBoundingBox">
@@ -60,27 +66,28 @@ export function Navbar() {
           initial={reduce ? false : { y: -20, opacity: 0 }}
           animate={reduce ? undefined : { y: 0, opacity: 1 }}
           transition={springSnappy}
-          className="pointer-events-auto absolute inset-x-0 top-0 mx-auto flex h-full w-[60%] max-w-[calc(100vw-1.5rem)] flex-col"
+          className="pointer-events-auto absolute inset-x-0 top-0 mx-auto flex h-full w-[calc(100%-1rem)] max-w-[calc(100vw-1rem)] flex-col sm:w-[82%] md:w-[68%] lg:w-[60%]"
         >
           <div aria-hidden="true" className="h-2 w-full sm:h-2.5" />
           <div className="grid min-h-0 flex-1 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 pb-0.5 sm:px-5 sm:pb-1">
             <nav className="hidden items-center justify-start gap-1 md:flex">
-              {navOptions.map((item) => (
-                <Link key={item.href} href={item.href}>
-                  <motion.div whileHover={reduce ? undefined : { y: -1 }} whileTap={reduce ? undefined : { scale: 0.98 }} transition={springSnappy}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 rounded-full px-2.5 text-[12px] text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
-                    >
-                      {item.label}
-                    </Button>
-                  </motion.div>
-                </Link>
-              ))}
+              {!isAuth &&
+                navOptions.map((item) => (
+                  <Link key={item.href} href={item.href}>
+                    <motion.div whileHover={reduce ? undefined : { y: -1 }} whileTap={reduce ? undefined : { scale: 0.98 }} transition={springSnappy}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 rounded-full px-2.5 text-[12px] text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+                      >
+                        {item.label}
+                      </Button>
+                    </motion.div>
+                  </Link>
+                ))}
             </nav>
             <div className="flex items-center justify-start md:hidden">
-              <MobileMenu />
+              {!isAuth ? <MobileMenu /> : null}
             </div>
 
             <Link
@@ -98,28 +105,32 @@ export function Navbar() {
             </Link>
 
             <div className="hidden items-center justify-end gap-1 md:flex">
-              <Link href="/login">
-                <motion.div whileHover={reduce ? undefined : { y: -1 }} whileTap={reduce ? undefined : { scale: 0.98 }} transition={springSnappy}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 gap-1.5 rounded-full px-2.5 text-[12px] text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
-                  >
-                    <LogIn className="h-3.5 w-3.5" /> Log in
-                  </Button>
-                </motion.div>
-              </Link>
-              <Link href="/signup">
-                <motion.div whileHover={reduce ? undefined : { y: -1 }} whileTap={reduce ? undefined : { scale: 0.98 }} transition={springSnappy}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 gap-1.5 rounded-full px-2.5 text-[12px] text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
-                  >
-                    <UserPlus className="h-3.5 w-3.5" /> Sign up
-                  </Button>
-                </motion.div>
-              </Link>
+              {!isAuth ? (
+                <>
+                  <Link href="/login">
+                    <motion.div whileHover={reduce ? undefined : { y: -1 }} whileTap={reduce ? undefined : { scale: 0.98 }} transition={springSnappy}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 gap-1.5 rounded-full px-2.5 text-[12px] text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+                      >
+                        <LogIn className="h-3.5 w-3.5" /> Log in
+                      </Button>
+                    </motion.div>
+                  </Link>
+                  <Link href="/signup">
+                    <motion.div whileHover={reduce ? undefined : { y: -1 }} whileTap={reduce ? undefined : { scale: 0.98 }} transition={springSnappy}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 gap-1.5 rounded-full px-2.5 text-[12px] text-muted-foreground hover:bg-secondary/50 hover:text-foreground"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" /> Sign up
+                      </Button>
+                    </motion.div>
+                  </Link>
+                </>
+              ) : null}
               <motion.div whileTap={reduce ? undefined : { scale: 0.94 }} transition={springSnappy}>
                 <Button
                   variant="outline"

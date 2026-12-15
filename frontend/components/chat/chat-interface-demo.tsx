@@ -61,16 +61,16 @@ export function ChatInterfaceDemo() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <Card className="flex min-h-[560px] flex-col border-border/60 bg-card/45 backdrop-blur-sm">
+      <Card className="flex min-h-[60dvh] flex-col border-border/60 bg-card/45 backdrop-blur-sm sm:min-h-[560px]">
         <CardHeader className="border-b border-border/60 pb-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <CardTitle className="text-lg">Ask your knowledge base</CardTitle>
               <p className="mt-1 text-sm text-muted-foreground">Demo chat · responses are static placeholders</p>
             </div>
             <Select value={projectId} onValueChange={setProjectId}>
               <SelectTrigger
-                className="h-9 w-auto min-w-[180px] bg-background/50 text-foreground"
+                className="h-9 w-full min-w-0 bg-background/50 text-foreground sm:w-auto sm:min-w-[180px]"
                 aria-label="Select project scope"
               >
                 <SelectValue placeholder="Select project" />
@@ -96,7 +96,7 @@ export function ChatInterfaceDemo() {
                 <div key={m.id} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
                   <div
                     className={cn(
-                      "max-w-[85%] rounded-2xl border px-4 py-3 text-sm",
+                      "max-w-[92%] rounded-2xl border px-4 py-3 text-sm sm:max-w-[85%]",
                       m.role === "user"
                         ? "border-primary/30 bg-primary text-primary-foreground"
                         : "border-border/60 bg-background/55 text-foreground backdrop-blur-sm",

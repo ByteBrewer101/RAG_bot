@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Image from "next/image";
 import { motion, useReducedMotion } from "framer-motion";
 import { FileText, Globe, Link as LinkIcon, ShieldCheck } from "lucide-react";
 import { itemFadeUp, springSnappy, springSoft, staggerContainer } from "@/lib/motion";
@@ -63,13 +62,21 @@ export function Features() {
             <div className="relative overflow-hidden rounded-2xl border border-border/70 bg-card/40 p-4 backdrop-blur-sm">
               <div className="absolute inset-0 bg-[linear-gradient(120deg,rgba(246,202,131,0.1),transparent_35%,rgba(156,175,183,0.12))]" />
               <div className="relative flex items-center gap-4">
-                <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-border/70 bg-card/60 light:border-neutral-500/40 light:bg-neutral-500">
-                  <Image
-                    src="/window.svg"
-                    alt="Document workspace placeholder"
-                    fill
-                    className="object-contain p-5 opacity-95 brightness-0 invert light:brightness-[0.72] light:opacity-100"
-                    sizes="96px"
+                <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border/70 bg-card/60">
+                  <div
+                    aria-label="Document workspace placeholder"
+                    role="img"
+                    className="h-11 w-11 bg-[#d0d38f] light:bg-[#9cafb7]"
+                    style={{
+                      WebkitMaskImage: "url(/window.svg)",
+                      maskImage: "url(/window.svg)",
+                      WebkitMaskRepeat: "no-repeat",
+                      maskRepeat: "no-repeat",
+                      WebkitMaskPosition: "center",
+                      maskPosition: "center",
+                      WebkitMaskSize: "contain",
+                      maskSize: "contain",
+                    }}
                   />
                 </div>
                 <div className="min-w-0">

@@ -20,19 +20,19 @@ export function HeroVisual() {
         style={{ transformPerspective: 1200 }}
       >
         {/* window chrome */}
-        <div className="mb-3 flex items-center justify-between rounded-xl border border-[#3b463f] bg-[#171c19]/80 px-3 py-2">
-          <div className="flex items-center gap-1.5">
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-[#3b463f] bg-[#171c19]/80 px-3 py-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-[#f6ca83]/80" />
             <span className="h-2.5 w-2.5 rounded-full bg-[#d0d38f]/80" />
             <span className="h-2.5 w-2.5 rounded-full bg-[#949d6a]" />
           </div>
-          <div className="rounded-md border border-[#3b463f] bg-[#242d27]/80 px-2 py-0.5 font-mono text-[10px] text-[#e7eadf]/80">
+          <div className="min-w-0 truncate rounded-md border border-[#3b463f] bg-[#242d27]/80 px-2 py-0.5 font-mono text-[10px] text-[#e7eadf]/80">
             convox://docs/query
           </div>
-          <div className="h-2 w-10 rounded bg-[#3b463f]" />
+          <div className="hidden h-2 w-10 shrink-0 rounded bg-[#3b463f] sm:block" />
         </div>
 
-        <div className="grid grid-cols-[1.1fr_0.9fr] gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.1fr_0.9fr]">
           {/* left: doc/query panel */}
           <div className="space-y-3 rounded-xl border border-[#3b463f] bg-[#171c19]/70 p-3">
             <div className="flex items-center justify-between">

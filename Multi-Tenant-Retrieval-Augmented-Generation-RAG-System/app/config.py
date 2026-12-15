@@ -49,6 +49,17 @@ class Settings(BaseSettings):
         env="RAG_MIN_RELEVANCE_SCORE",
         description="Minimum top similarity score required to consider retrieved context relevant; below this the chat is treated as out of context.",
     )
+
+    # Query quota
+    unlimited: bool = Field(
+        default=False,
+        description="When true, project query quota is not enforced (responses continue) but usage is still tracked and shown.",
+    )
+    project_query_limit: int = Field(
+        default=30,
+        ge=1,
+        description="Hard cap of successfully answered queries per project.",
+    )
     
     # Security
     allowed_hosts: Union[List[str], str] = Field(

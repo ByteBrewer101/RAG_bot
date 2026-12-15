@@ -64,3 +64,21 @@ class ProjectList(BaseModel):
     page: int
     size: int
     pages: int
+
+
+class ProjectUsagePoint(BaseModel):
+    """A time bucket count for project query usage chart."""
+    bucket_start: Optional[str] = None
+    count: int
+
+
+class ProjectUsageStats(BaseModel):
+    """Project query quota/usage stats."""
+    project_id: str
+    limit: int
+    used: int
+    remaining: int
+    is_unlimited: bool
+    enforced: bool
+    bucket: str = "day"
+    points: list[ProjectUsagePoint] = Field(default_factory=list)

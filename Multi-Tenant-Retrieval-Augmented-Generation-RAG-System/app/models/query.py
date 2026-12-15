@@ -19,6 +19,7 @@ class Query(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id = Column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False, index=True)
     user_id = Column(UUID(as_uuid=True), ForeignKey("tenant_users.id"), nullable=False, index=True)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id"), nullable=True, index=True)
     
     # Query Information
     query_text = Column(Text, nullable=False)
@@ -62,6 +63,7 @@ class Query(Base):
     # Relationships
     tenant = relationship("Tenant", back_populates="queries")
     user = relationship("TenantUser", back_populates="queries")
+    project = relationship("Project", backref="queries")
     response = relationship("QueryResponse", back_populates="query", uselist=False)
     
     def __repr__(self):

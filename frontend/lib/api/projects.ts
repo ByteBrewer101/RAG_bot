@@ -1,5 +1,11 @@
 import { apiRequest } from "@/lib/api/client";
-import type { CreateProjectRequest, Project, ProjectListResponse, UpdateProjectRequest } from "@/types/project";
+import type {
+  CreateProjectRequest,
+  Project,
+  ProjectListResponse,
+  ProjectUsageStats,
+  UpdateProjectRequest,
+} from "@/types/project";
 
 export const projectsApi = {
   list(params?: { skip?: number; limit?: number; active_only?: boolean }) {
@@ -42,5 +48,19 @@ export const projectsApi = {
       method: "PATCH",
       auth: true,
     });
+  },
+
+  getUsage(projectId: string, params?: { bucket?: "hour" | "day"; days?: number }) {
+    const search = new URLSearchParams();
+    if (params?.bucket) search.set("bucket", params.bucket);
+    if (params?.days !== undefined) search.set("days", String(params.days));
+    const qs = search.toString();
+    return apiRequest<ProjectUsageStats>(
+      `/api/v1/projects/${encodeURIComponent(projectId)}/usage${qs ? `?${qs}` : ""}`,
+      {
+        method: "GET",
+        auth: true,
+      },
+    );
   },
 };

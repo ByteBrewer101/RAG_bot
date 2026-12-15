@@ -21,6 +21,7 @@ from app.dependencies import (
 from app.api.sdk import _enforce_tenant_daily_quota, enforce_sdk_rate_limit
 from app.config import settings
 from app.models.query import Query, QueryResponse as QueryResponseModel
+import app.services.usage_service as usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -184,6 +185,9 @@ async def generate_rag_response_stream(
         if not project or not project.is_active:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Project is not active")
 
+        # Project hard quota (shared across JWT/SDK). UNLIMITED mode bypasses enforcement but usage is still tracked.
+        usage_service.enforce_project_quota(db, project.id)
+
         collection_name = vector_service.get_project_collection_name(str(project.id))
         embedding_dimension = embedding_service.get_embedding_dimension(model_name=project.embedding_model)
         await vector_service.init_collection(collection_name=collection_name, embedding_dimension=embedding_dimension)
@@ -217,6 +221,56 @@ async def generate_rag_response_stream(
                 "Streaming RAG query out of context for user %s (%s): top_score=%s floor=%s",
                 ctx.user.email, ctx.auth_type, top_score, settings.rag_min_relevance_score,
             )
+
+            # Count as a successfully answered query (completed response).
+            try:
+                ooc_query = Query(
+                    tenant_id=ctx.tenant.id,
+                    user_id=ctx.user.id,
+                    project_id=project.id,
+                    query_text=rag_request.query,
+                    query_type="rag",
+                    processing_time_ms=0.0,
+                    status="completed",
+                    retrieved_chunks_count=0,
+                    retrieved_documents=[],
+                    similarity_threshold=rag_request.score_threshold,
+                    llm_provider=llm_provider,
+                    llm_model=llm_model,
+                    input_tokens=0,
+                    output_tokens=0,
+                    total_tokens=0,
+                    estimated_cost=0.0,
+                    session_id=rag_request.session_id,
+                    conversation_turn=rag_request.conversation_turn,
+                    query_metadata={
+                        "source": "console_stream" if ctx.auth_type == "jwt" else "publishable_key_stream",
+                        "project_id": str(project.id),
+                        "out_of_context": True,
+                        "top_retrieval_score": top_score,
+                        "relevance_floor": settings.rag_min_relevance_score,
+                    },
+                )
+                db.add(ooc_query)
+                db.commit()
+                db.refresh(ooc_query)
+                db.add(
+                    QueryResponseModel(
+                        query_id=ooc_query.id,
+                        response_text=OUT_OF_CONTEXT_MESSAGE,
+                        response_format="text",
+                        context_used="",
+                        context_chunks=[],
+                        confidence_score=0.0,
+                        source_attribution=[],
+                        contains_citations=False,
+                        fact_checked=False,
+                    )
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.error("Failed to persist out-of-context stream query usage", exc_info=True)
 
             async def out_of_context_stream():
                 yield f"data: {OUT_OF_CONTEXT_MESSAGE}\n\n"
@@ -259,14 +313,69 @@ async def generate_rag_response_stream(
             stream=True
         )
         
+        started_at = time.time()
+
         async def stream_generator():
+            full_response_parts: list[str] = []
+            completed = False
             try:
                 async for chunk in response_stream:
+                    full_response_parts.append(chunk)
                     yield f"data: {chunk}\n\n"
+                completed = True
                 yield "data: [DONE]\n\n"
             except Exception as e:
                 logger.error(f"Streaming error: {e}")
                 yield f"data: [ERROR: {str(e)}]\n\n"
+            finally:
+                if completed:
+                    try:
+                        processing_time = (time.time() - started_at) * 1000
+                        response_text = "".join(full_response_parts)
+                        usage_query = Query(
+                            tenant_id=ctx.tenant.id,
+                            user_id=ctx.user.id,
+                            project_id=project.id,
+                            query_text=rag_request.query,
+                            query_type="rag",
+                            processing_time_ms=processing_time,
+                            status="completed",
+                            retrieved_chunks_count=len(context_documents),
+                            retrieved_documents=[str(doc["document_id"]) for doc in context_documents],
+                            similarity_threshold=rag_request.score_threshold,
+                            llm_provider=llm_provider,
+                            llm_model=llm_model,
+                            input_tokens=0,
+                            output_tokens=0,
+                            total_tokens=0,
+                            estimated_cost=0.0,
+                            session_id=rag_request.session_id,
+                            conversation_turn=rag_request.conversation_turn,
+                            query_metadata={
+                                "source": "console_stream" if ctx.auth_type == "jwt" else "publishable_key_stream",
+                                "project_id": str(project.id),
+                            },
+                        )
+                        db.add(usage_query)
+                        db.commit()
+                        db.refresh(usage_query)
+                        db.add(
+                            QueryResponseModel(
+                                query_id=usage_query.id,
+                                response_text=response_text,
+                                response_format="text",
+                                context_used="\n\n".join(doc.get("text", "") for doc in context_documents),
+                                context_chunks=[str(doc.get("chunk_id")) for doc in context_documents],
+                                confidence_score=None,
+                                source_attribution=list({doc.get("source", "Unknown") for doc in context_documents}),
+                                contains_citations=False,
+                                fact_checked=False,
+                            )
+                        )
+                        db.commit()
+                    except Exception:
+                        db.rollback()
+                        logger.error("Failed to persist completed stream query usage", exc_info=True)
         
         return StreamingResponse(
             stream_generator(),
@@ -278,6 +387,8 @@ async def generate_rag_response_stream(
             }
         )
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Streaming RAG query failed: {e}")
         raise HTTPException(

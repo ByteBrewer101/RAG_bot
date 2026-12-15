@@ -37,10 +37,26 @@ export const queriesApi = {
       try {
         const contentType = response.headers.get("content-type") || "";
         if (contentType.includes("application/json")) {
-          const payload = (await response.json()) as { detail?: unknown; message?: string; error?: string };
-          if (typeof payload?.detail === "string") message = payload.detail;
-          else if (typeof payload?.message === "string") message = payload.message;
-          else if (typeof payload?.error === "string") message = payload.error;
+          const payload = (await response.json()) as {
+            detail?: unknown;
+            message?: string;
+            error?: string;
+          };
+          if (typeof payload?.detail === "string") {
+            message = payload.detail;
+          } else if (payload?.detail && typeof payload.detail === "object") {
+            const detailObj = payload.detail as { message?: string; code?: string; remaining?: number; limit?: number };
+            if (typeof detailObj.message === "string") {
+              message = detailObj.message;
+              if (typeof detailObj.remaining === "number" && typeof detailObj.limit === "number") {
+                message = `${detailObj.message} (${detailObj.remaining}/${detailObj.limit} remaining)`;
+              }
+            }
+          } else if (typeof payload?.message === "string") {
+            message = payload.message;
+          } else if (typeof payload?.error === "string") {
+            message = payload.error;
+          }
         } else {
           const text = await response.text();
           if (text.trim()) message = text.trim();

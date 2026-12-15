@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProject } from "@/hooks/use-projects";
+import { ProjectUsageCard } from "@/components/projects/project-usage-card";
 
 function ProjectDetailSkeleton() {
   return (
@@ -102,6 +103,10 @@ export default function ProjectDetailPage() {
             </CardContent>
           </Card>
         </div>
+      </BlurFadeSection>
+
+      <BlurFadeSection index={1}>
+        <ProjectUsageCard projectId={project.id} />
       </BlurFadeSection>
     </div>
   );

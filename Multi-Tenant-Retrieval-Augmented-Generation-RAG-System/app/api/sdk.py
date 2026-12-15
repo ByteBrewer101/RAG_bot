@@ -30,6 +30,7 @@ from app.models.query import Query, QueryResponse as QueryResponseModel
 from app.models.tenant import Tenant, TenantUser
 from app.schemas.query import ContextDocument, RAGResponse
 from app.schemas.sdk import SDKChatRequest
+import app.services.usage_service as usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -245,6 +246,7 @@ async def sdk_chat(
     start_time = time.time()
     enforce_sdk_rate_limit(raw_request, ctx.project)
     _enforce_tenant_daily_quota(db, ctx.tenant)
+    usage_service.enforce_project_quota(db, ctx.project.id)
 
     try:
         context_documents, context_used = await _retrieve_context(
@@ -263,6 +265,7 @@ async def sdk_chat(
             query_record = Query(
                 tenant_id=ctx.tenant.id,
                 user_id=ctx.attributed_user.id,
+                project_id=ctx.project.id,
                 query_text=request.query,
                 query_type="rag",
                 processing_time_ms=processing_time,
@@ -347,6 +350,7 @@ async def sdk_chat(
         query_record = Query(
             tenant_id=ctx.tenant.id,
             user_id=ctx.attributed_user.id,
+            project_id=ctx.project.id,
             query_text=request.query,
             query_type="rag",
             processing_time_ms=processing_time,
@@ -416,6 +420,7 @@ async def sdk_chat(
             failed_query = Query(
                 tenant_id=ctx.tenant.id,
                 user_id=ctx.attributed_user.id,
+                project_id=ctx.project.id,
                 query_text=request.query,
                 query_type="rag",
                 processing_time_ms=(time.time() - start_time) * 1000,
@@ -454,9 +459,10 @@ async def sdk_chat_stream(
     """
     enforce_sdk_rate_limit(raw_request, ctx.project)
     _enforce_tenant_daily_quota(db, ctx.tenant)
+    usage_service.enforce_project_quota(db, ctx.project.id)
 
     try:
-        context_documents, _context_used = await _retrieve_context(
+        context_documents, context_used = await _retrieve_context(
             request=request,
             ctx=ctx,
             vector_service=vector_service,
@@ -472,6 +478,57 @@ async def sdk_chat_stream(
                 "SDK streaming chat out of context for project %s: top_score=%s floor=%s",
                 ctx.project.id, top_score, settings.rag_min_relevance_score,
             )
+
+            try:
+                ooc_query = Query(
+                    tenant_id=ctx.tenant.id,
+                    user_id=ctx.attributed_user.id,
+                    project_id=ctx.project.id,
+                    query_text=request.query,
+                    query_type="rag",
+                    processing_time_ms=0.0,
+                    status="completed",
+                    retrieved_chunks_count=0,
+                    retrieved_documents=[],
+                    similarity_threshold=request.score_threshold,
+                    llm_provider=llm_provider,
+                    llm_model=llm_model,
+                    input_tokens=0,
+                    output_tokens=0,
+                    total_tokens=0,
+                    estimated_cost=0.0,
+                    session_id=request.session_id,
+                    conversation_turn=request.conversation_turn,
+                    query_metadata={
+                        "source": "sdk_stream",
+                        "project_id": str(ctx.project.id),
+                        "attributed_user_id": str(ctx.attributed_user.id),
+                        "sdk_request": request.model_dump(mode="json"),
+                        "out_of_context": True,
+                        "top_retrieval_score": top_score,
+                        "relevance_floor": settings.rag_min_relevance_score,
+                    },
+                )
+                db.add(ooc_query)
+                db.commit()
+                db.refresh(ooc_query)
+                db.add(
+                    QueryResponseModel(
+                        query_id=ooc_query.id,
+                        response_text=OUT_OF_CONTEXT_MESSAGE,
+                        response_format="text",
+                        context_used="",
+                        context_chunks=[],
+                        confidence_score=0.0,
+                        source_attribution=[],
+                        contains_citations=False,
+                        fact_checked=False,
+                    )
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.error("Failed to persist out-of-context SDK stream query usage", exc_info=True)
 
             async def out_of_context_stream():
                 yield f"data: {OUT_OF_CONTEXT_MESSAGE}\n\n"
@@ -498,14 +555,71 @@ async def sdk_chat_stream(
             stream=True,
         )
 
+        started_at = time.time()
+
         async def stream_generator():
+            full_response_parts: list[str] = []
+            completed = False
             try:
                 async for chunk in response_stream:
+                    full_response_parts.append(chunk)
                     yield f"data: {chunk}\n\n"
+                completed = True
                 yield "data: [DONE]\n\n"
             except Exception as e:
                 logger.error(f"SDK streaming error: {e}", exc_info=True)
                 yield f"data: [ERROR: {str(e)}]\n\n"
+            finally:
+                if completed:
+                    try:
+                        processing_time = (time.time() - started_at) * 1000
+                        response_text = "".join(full_response_parts)
+                        usage_query = Query(
+                            tenant_id=ctx.tenant.id,
+                            user_id=ctx.attributed_user.id,
+                            project_id=ctx.project.id,
+                            query_text=request.query,
+                            query_type="rag",
+                            processing_time_ms=processing_time,
+                            status="completed",
+                            retrieved_chunks_count=len(context_documents),
+                            retrieved_documents=[str(doc.document_id) for doc in context_documents],
+                            similarity_threshold=request.score_threshold,
+                            llm_provider=llm_provider,
+                            llm_model=llm_model,
+                            input_tokens=0,
+                            output_tokens=0,
+                            total_tokens=0,
+                            estimated_cost=0.0,
+                            session_id=request.session_id,
+                            conversation_turn=request.conversation_turn,
+                            query_metadata={
+                                "source": "sdk_stream",
+                                "project_id": str(ctx.project.id),
+                                "attributed_user_id": str(ctx.attributed_user.id),
+                                "sdk_request": request.model_dump(mode="json"),
+                            },
+                        )
+                        db.add(usage_query)
+                        db.commit()
+                        db.refresh(usage_query)
+                        db.add(
+                            QueryResponseModel(
+                                query_id=usage_query.id,
+                                response_text=response_text,
+                                response_format="text",
+                                context_used=context_used,
+                                context_chunks=[str(doc.chunk_id) for doc in context_documents],
+                                confidence_score=None,
+                                source_attribution=list({doc.source for doc in context_documents}),
+                                contains_citations=False,
+                                fact_checked=False,
+                            )
+                        )
+                        db.commit()
+                    except Exception:
+                        db.rollback()
+                        logger.error("Failed to persist completed SDK stream query usage", exc_info=True)
 
         return StreamingResponse(
             stream_generator(),

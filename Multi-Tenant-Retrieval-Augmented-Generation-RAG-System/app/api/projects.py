@@ -5,13 +5,20 @@ import logging
 import uuid
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.schemas.project import ProjectCreate, ProjectList, ProjectResponse, ProjectUpdate
+from app.schemas.project import (
+    ProjectCreate,
+    ProjectList,
+    ProjectResponse,
+    ProjectUpdate,
+    ProjectUsageStats,
+)
 from app.dependencies import (
     DatabaseDep,
     CurrentTenantDep,
     TenantUserDep,
     ProjectServiceDep,
 )
+import app.services.usage_service as usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +115,55 @@ async def list_projects(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to list projects"
+        )
+
+
+@router.get(
+    "/{project_id}/usage",
+    response_model=ProjectUsageStats,
+    tags=["Project handler"],
+)
+async def get_project_usage(
+    project_id: str,
+    current_user: TenantUserDep,
+    current_tenant: CurrentTenantDep,
+    db: DatabaseDep,
+    project_service: ProjectServiceDep,
+    bucket: str = Query("day", pattern="^(hour|day)$"),
+    days: int = Query(30, ge=1, le=365),
+) -> ProjectUsageStats:
+    """
+    Get query usage/quota stats for a project.
+
+    Returns used/remaining quota and a time-bucketed series for charting.
+    When UNLIMITED mode is enabled, quota is not enforced but usage is still tracked.
+    """
+    project_id = _validate_project_id(project_id)
+    try:
+        project = project_service.get_project_or_404(
+            db=db,
+            project_id=project_id,
+            tenant_id=str(current_tenant.id),
+        )
+        usage = usage_service.get_project_usage(db, project.id)
+        points = usage_service.get_project_usage_timeseries(
+            db,
+            project.id,
+            bucket=bucket,
+            days=days if bucket == "day" else 30,
+        )
+        return ProjectUsageStats(
+            **usage,
+            bucket=bucket,
+            points=points,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to get project usage stats: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to get project usage stats",
         )
 
 

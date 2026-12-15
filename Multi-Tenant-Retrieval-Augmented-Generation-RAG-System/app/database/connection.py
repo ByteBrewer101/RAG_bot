@@ -45,6 +45,7 @@ def create_tables():
         _ensure_projects_table_columns()
         _ensure_project_publishable_keys()
         _ensure_project_model_config()
+        _ensure_query_project_id()
 
     except Exception as e:
         logger.error(f"Table creation failed: {e}")
@@ -70,6 +71,9 @@ def _ensure_projects_table_columns():
             "project_id": "UUID",
         },
         "document_chunks": {
+            "project_id": "UUID",
+        },
+        "queries": {
             "project_id": "UUID",
         },
     }
@@ -190,6 +194,54 @@ def _ensure_project_model_config():
             except Exception:
                 conn.rollback()
                 logger.debug(f"Could not set NOT NULL on projects.{column_name}", exc_info=True)
+
+
+def _ensure_query_project_id():
+    """
+    Ensure queries.project_id exists, is indexed, and backfilled from query_metadata when possible.
+    """
+    with engine.connect() as conn:
+        column_exists = conn.execute(
+            text(
+                "SELECT 1 FROM information_schema.columns "
+                "WHERE table_name = :tbl AND column_name = :col"
+            ),
+            {"tbl": "queries", "col": "project_id"},
+        ).scalar()
+
+        if not column_exists:
+            conn.execute(text("ALTER TABLE queries ADD COLUMN project_id UUID"))
+            conn.commit()
+            logger.info("Added missing column 'project_id' to queries table")
+
+        # Backfill from metadata JSON: {"project_id": "..."}
+        try:
+            conn.execute(
+                text(
+                    """
+                    UPDATE queries
+                    SET project_id = (query_metadata->>'project_id')::uuid
+                    WHERE project_id IS NULL
+                      AND query_metadata IS NOT NULL
+                      AND query_metadata->>'project_id' ~* '^[0-9a-f-]{36}$'
+                    """
+                )
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            logger.debug("Could not backfill queries.project_id from metadata", exc_info=True)
+
+        try:
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_queries_project_id ON queries (project_id)"
+                )
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            logger.debug("Could not create ix_queries_project_id index", exc_info=True)
 
 
 def _ensure_project_publishable_keys():

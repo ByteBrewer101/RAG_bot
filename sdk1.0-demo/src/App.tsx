@@ -2,7 +2,7 @@ import "convoxsdk/styles.css";
 import { useState } from "react";
 import { ChatWidget, ConvoxProvider, type ConvoxTheme } from "convoxsdk";
 
-const PUBLISHABLE_KEY = "pk_live_Jo3m2sOM4BDVU6e82x-6UN07MgDAHikaPJuH5IiFTig";
+const PUBLISHABLE_KEY = "pk_live_uQZkIDk0pr7n6DhaBjp_5z6Qgeao0Psgrj1keJTiIAo";
 const API_URL = import.meta.env.VITE_CONVOX_API_URL || "http://localhost:8000";
 
 export default function App() {

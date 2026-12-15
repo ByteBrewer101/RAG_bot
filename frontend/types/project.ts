@@ -37,3 +37,19 @@ export interface ProjectListResponse {
   size: number;
   pages: number;
 }
+
+export interface ProjectUsagePoint {
+  bucket_start: string | null;
+  count: number;
+}
+
+export interface ProjectUsageStats {
+  project_id: string;
+  limit: number;
+  used: number;
+  remaining: number;
+  is_unlimited: boolean;
+  enforced: boolean;
+  bucket: "hour" | "day";
+  points: ProjectUsagePoint[];
+}

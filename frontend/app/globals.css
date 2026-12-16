@@ -1,6 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@custom-variant light (&:where(.light, .light *));
+
+/* Theme-image swap (works without relying on Tailwind light: variant generation) */
+.theme-light-only { visibility: hidden; }
+.theme-dark-only { visibility: visible; }
+.light .theme-light-only { visibility: visible; }
+.light .theme-dark-only { visibility: hidden; }
+
 /*
   Palette
   Cool Steel   #9cafb7
@@ -12,6 +20,7 @@
 
 /* ===== Base / Dark (softer, palette-derived) ===== */
 :root {
+  color-scheme: dark;
   --background: #171c19;
   --foreground: #f7f4ea;
   --card: #1f2622;
@@ -41,6 +50,7 @@
 
 /* ===== Light variant ===== */
 .light {
+  color-scheme: light;
   --background: #fbf3e4;
   --foreground: #243029;
   --card: #fffaf0;
@@ -96,6 +106,27 @@ body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+/* Keep browser autofill from forcing a white/yellow field background */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+textarea:-webkit-autofill:focus,
+textarea:-webkit-autofill:active,
+select:-webkit-autofill,
+select:-webkit-autofill:hover,
+select:-webkit-autofill:focus,
+select:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+  -webkit-box-shadow: 0 0 0 1000px var(--background) inset;
+  box-shadow: 0 0 0 1000px var(--background) inset;
+  /* Delay UA background repaint so the theme color sticks */
+  transition: background-color 9999s ease-in-out 0s;
 }
 
 /* ===== Ambient background ===== */

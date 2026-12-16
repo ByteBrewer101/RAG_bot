@@ -20,13 +20,13 @@ export function AuthSplitLayout({
   className,
 }: AuthSplitLayoutProps) {
   return (
-    <div className="relative flex min-h-[100dvh] flex-col overflow-x-hidden bg-transparent text-foreground lg:h-[100dvh] lg:overflow-hidden">
+    <div className="relative flex min-h-[100dvh] flex-col overflow-x-hidden bg-transparent text-foreground lg:h-[100dvh] lg:overflow-y-auto">
       <Navbar variant="auth" />
 
-      <main className="flex min-h-0 flex-1 items-start px-4 pb-6 pt-24 sm:px-6 sm:pb-8 sm:pt-28 lg:px-8 lg:pb-6 lg:pt-28">
+      <main className="flex min-h-0 flex-1 items-start px-4 pb-4 pt-20 sm:px-6 sm:pb-6 sm:pt-24 lg:px-8 lg:pb-4 lg:pt-[5.5rem]">
         <div
           className={cn(
-            "mx-auto grid w-full max-w-7xl grid-cols-1 items-start gap-6 lg:min-h-0 lg:grid-cols-2 lg:gap-10 lg:pt-[clamp(0.5rem,3vh,2.5rem)]",
+            "mx-auto grid w-full max-w-7xl grid-cols-1 items-start gap-6 lg:min-h-0 lg:grid-cols-2 lg:gap-10",
             className,
           )}
         >

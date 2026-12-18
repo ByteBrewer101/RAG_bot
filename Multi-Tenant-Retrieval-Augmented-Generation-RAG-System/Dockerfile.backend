@@ -1,70 +1,72 @@
-# Multi-stage build for FastAPI backend
-FROM python:3.11-slim as builder
+﻿# syntax=docker/dockerfile:1
+# Backend image for Multi-Tenant RAG (FastAPI)
+# - Uses uv for dependency installation
+# - Forces CPU-only PyTorch wheels (no CUDA)
 
-# Set environment variables
+FROM python:3.13-slim AS builder
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+    UV_LINK_MODE=copy
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
+WORKDIR /app
 
 # Create virtual environment
-RUN python -m venv /opt/venv
+RUN uv venv /opt/venv
+ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-# Copy requirements and install Python dependencies
-COPY requirements.txt .
-RUN pip install --upgrade pip && \
-    pip install -r requirements.txt
+# Install dependencies first (cached layer)
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project --python 3.13
 
-# Production stage
-FROM python:3.11-slim as production
+# Force CPU-only PyTorch (replace any CUDA wheel from the lock resolution)
+RUN uv pip install --python /opt/venv --force-reinstall --no-deps --index-url https://download.pytorch.org/whl/cpu \
+    torch==2.7.1+cpu
 
-# Set environment variables
+
+FROM python:3.13-slim AS production
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PATH="/opt/venv/bin:$PATH"
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
+    PORT=8000
 
-# Install runtime dependencies
-RUN apt-get update && apt-get install -y \
+# Runtime system deps (psycopg2, python-magic, healthcheck)
+RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     libpq5 \
     libmagic1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy virtual environment from builder stage
+# Copy virtual environment
 COPY --from=builder /opt/venv /opt/venv
 
-# Create app user and directories
-RUN useradd --create-home --shell /bin/bash app && \
-    mkdir -p /app/uploads && \
-    chown -R app:app /app
+# Non-root user
+RUN useradd --create-home --shell /bin/bash app \
+    && mkdir -p /app/uploads \
+    && chown -R app:app /app
 
-# Set working directory
 WORKDIR /app
 
 # Copy application code
 COPY app/ ./app/
 COPY scripts/ ./scripts/
+COPY main.py ./main.py
 
-# Change ownership
 RUN chown -R app:app /app
 
-# Switch to app user
 USER app
 
-# Default port (Render sets PORT at runtime)
-ENV PORT=8000
 EXPOSE 8000
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD curl -f http://localhost:${PORT:-8000}/health || exit 1
 
-# Run the application (shell form so $PORT expands on platforms like Render)
+# Run FastAPI (app.main:app). Shell form so $PORT works on platforms that inject it.
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+

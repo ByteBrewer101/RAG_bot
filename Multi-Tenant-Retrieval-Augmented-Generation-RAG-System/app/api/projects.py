@@ -268,3 +268,38 @@ async def rotate_project_publishable_key(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to rotate project publishable key",
         )
+
+
+@router.delete(
+    "/{project_id}",
+    status_code=status.HTTP_200_OK,
+    tags=["Project handler"],
+)
+async def delete_project(
+    project_id: str,
+    current_user: TenantUserDep,
+    current_tenant: CurrentTenantDep,
+    db: DatabaseDep,
+    project_service: ProjectServiceDep,
+) -> dict[str, str]:
+    """
+    Delete a project (tenant user only).
+
+    This permanently removes the project and its related records.
+    """
+    project_id = _validate_project_id(project_id)
+    try:
+        project_service.delete_project(
+            db=db,
+            project_id=project_id,
+            tenant_id=str(current_tenant.id),
+        )
+        return {"message": "Project deleted successfully"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to delete project: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete project",
+        )

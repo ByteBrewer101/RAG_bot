@@ -7,6 +7,7 @@ import {
   getProjectRegistry,
   removeProjectFromRegistry,
   setProjectRegistry,
+  sortProjects,
   upsertProjectInRegistry,
   type ProjectRegistryEntry,
 } from "@/lib/projects/registry";
@@ -65,9 +66,7 @@ export function useProjectsRegistry() {
       nextEntries.push(entry);
     });
 
-    const deduped = Array.from(new Map(nextEntries.map((entry) => [entry.id, entry])).values()).sort(
-      (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
-    );
+    const deduped = sortProjects(Array.from(new Map(nextEntries.map((entry) => [entry.id, entry])).values()));
     setProjectRegistry(tenantId, deduped);
     setProjects(deduped);
     if (hadUnexpectedError) {

@@ -11,7 +11,7 @@ import structlog
 from app.config import settings
 from app.database import init_db, create_tables
 from app.services.vector_service import QdrantVectorService
-from app.api import auth_router, documents_router, queries_router, tenants_router, projects_router, sdk_router
+from app.api import auth_router, documents_router, queries_router, tenants_router, projects_router, sdk_router, llm_router
 
 # Configure logging
 structlog.configure(
@@ -266,6 +266,7 @@ app.include_router(queries_router, prefix="/api/v1")
 app.include_router(tenants_router, prefix="/api/v1")
 app.include_router(projects_router, prefix="/api/v1")
 app.include_router(sdk_router, prefix="/api/v1")
+app.include_router(llm_router, prefix="/api/v1")
 
 
 # Root endpoint

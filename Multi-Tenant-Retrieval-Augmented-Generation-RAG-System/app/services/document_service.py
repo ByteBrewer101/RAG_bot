@@ -5,6 +5,7 @@ import os
 import uuid
 import aiofiles
 import logging
+from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Any, Optional, BinaryIO
 from fastapi import UploadFile, HTTPException, status
@@ -127,6 +128,18 @@ class DocumentService:
                 detail="Failed to upload document"
             )
     
+    def _cleanup_uploaded_file(self, file_path: Optional[str]) -> None:
+        """Delete an uploaded source file if it exists."""
+        if not file_path:
+            return
+        try:
+            path = Path(file_path)
+            if path.exists():
+                path.unlink()
+                logger.info(f"Deleted uploaded source file: {file_path}")
+        except Exception as e:
+            logger.warning(f"Failed to delete uploaded source file {file_path}: {e}")
+
     def extract_text_from_file(self, file_path: str, content_type: str) -> str:
         """
         Extract text content from various file types
@@ -198,16 +211,23 @@ class DocumentService:
             return False
         
         try:
+            # Ensure the uploaded source file is still available for processing
+            if not document.file_path or not os.path.exists(document.file_path):
+                document.status = "failed"
+                db.commit()
+                logger.error(f"Source file missing for document {document_id}; cannot process")
+                return False
+
             # Update status
             document.status = "processing"
             db.commit()
-            
+
             # Extract text content
             text_content = self.extract_text_from_file(
-                document.file_path, 
+                document.file_path,
                 document.content_type
             )
-            
+
             if not text_content.strip():
                 document.status = "failed"
                 db.commit()
@@ -310,7 +330,12 @@ class DocumentService:
                 document.processed_chunks = len(chunks)
                 document.collection_name = collection_name
                 document.embedding_model = embedding_model
+                document.processed_at = datetime.utcnow()
+                db.commit()
 
+                # Uploaded source file is no longer needed once chunks are stored.
+                self._cleanup_uploaded_file(document.file_path)
+                document.file_path = ""
                 db.commit()
 
                 logger.info(

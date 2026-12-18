@@ -1,10 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { Copy, Cpu, KeyRound, RefreshCw, Save } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Copy, Cpu, KeyRound, Pause, Play, RefreshCw, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -13,9 +21,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getApiErrorMessage } from "@/lib/api/client";
+import { llmApi } from "@/lib/api/llm";
 import { projectsApi } from "@/lib/api/projects";
-import { upsertProjectInRegistry } from "@/lib/projects/registry";
+import { removeProjectFromRegistry, upsertProjectInRegistry } from "@/lib/projects/registry";
 import { useAuth } from "@/components/providers/auth-provider";
+import type { LLMProviderOption } from "@/types/llm";
 import type { Project } from "@/types/project";
 
 const EMBEDDING_MODELS = [
@@ -31,12 +41,22 @@ type ProjectSettingsPanelProps = {
 
 export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSettingsPanelProps) {
   const { session } = useAuth();
+  const router = useRouter();
   const [copied, setCopied] = React.useState(false);
-  const [isRotating, setIsRotating] = React.useState(false);
+  const [isRegenerating, setIsRegenerating] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [modelError, setModelError] = React.useState<string | null>(null);
   const [modelSaved, setModelSaved] = React.useState(false);
+  const [isTogglingActive, setIsTogglingActive] = React.useState(false);
+  const [isDeleting, setIsDeleting] = React.useState(false);
+  const [actionError, setActionError] = React.useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = React.useState(false);
+
+  const [llmProviders, setLlmProviders] = React.useState<LLMProviderOption[]>([]);
+  const [optionsLoading, setOptionsLoading] = React.useState(false);
+  const [optionsError, setOptionsError] = React.useState<string | null>(null);
+  const [optionsLoaded, setOptionsLoaded] = React.useState(false);
 
   const [llmProvider, setLlmProvider] = React.useState(project.llm_provider);
   const [llmModel, setLlmModel] = React.useState(project.llm_model);
@@ -47,6 +67,36 @@ export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSetti
     setLlmModel(project.llm_model);
     setEmbeddingModel(project.embedding_model);
   }, [project.llm_provider, project.llm_model, project.embedding_model]);
+
+  async function ensureLlmOptionsLoaded() {
+    if (optionsLoaded || optionsLoading) return;
+    setOptionsLoading(true);
+    setOptionsError(null);
+    try {
+      const res = await llmApi.getOptionsCached();
+      setLlmProviders(res.providers ?? []);
+      setOptionsLoaded(true);
+    } catch (err) {
+      setOptionsError(getApiErrorMessage(err, "Failed to load LLM provider options."));
+    } finally {
+      setOptionsLoading(false);
+    }
+  }
+
+  const selectedProvider = llmProviders.find((p) => p.id === llmProvider);
+  const modelOptions = selectedProvider?.models ?? [];
+
+  function handleProviderChange(providerId: string) {
+    setLlmProvider(providerId);
+    const provider = llmProviders.find((p) => p.id === providerId);
+    if (!provider) return;
+    // Keep current model when switching back to the project's provider and it's valid; otherwise use default.
+    if (providerId === project.llm_provider && provider.models.some((m) => m.id === project.llm_model)) {
+      setLlmModel(project.llm_model);
+      return;
+    }
+    setLlmModel(provider.default_model || provider.models[0]?.id || "");
+  }
 
   async function handleCopy() {
     try {
@@ -59,7 +109,7 @@ export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSetti
   }
 
   async function handleRegenerateKey() {
-    setIsRotating(true);
+    setIsRegenerating(true);
     setError(null);
     try {
       const updated = await projectsApi.rotatePublishableKey(project.id);
@@ -67,9 +117,9 @@ export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSetti
       onProjectUpdated?.(updated);
       setCopied(false);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to rotate publishable key."));
+      setError(getApiErrorMessage(err, "Failed to regenerate publishable key."));
     } finally {
-      setIsRotating(false);
+      setIsRegenerating(false);
     }
   }
 
@@ -94,6 +144,35 @@ export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSetti
     }
   }
 
+  async function handleToggleActive() {
+    setIsTogglingActive(true);
+    setActionError(null);
+    try {
+      const updated = await projectsApi.update(project.id, { is_active: !project.is_active });
+      if (session?.tenant.id) upsertProjectInRegistry(session.tenant.id, updated);
+      onProjectUpdated?.(updated);
+    } catch (err) {
+      setActionError(getApiErrorMessage(err, "Failed to update project status."));
+    } finally {
+      setIsTogglingActive(false);
+    }
+  }
+
+  async function handleDeleteProject() {
+    setIsDeleting(true);
+    setActionError(null);
+    try {
+      await projectsApi.delete(project.id);
+      if (session?.tenant.id) removeProjectFromRegistry(session.tenant.id, project.id);
+      setConfirmDeleteOpen(false);
+      router.push("/projects");
+      router.refresh();
+    } catch (err) {
+      setActionError(getApiErrorMessage(err, "Failed to delete project."));
+      setIsDeleting(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <Card className="border-border/60 bg-card/45 backdrop-blur-sm">
@@ -103,23 +182,62 @@ export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSetti
             Model configuration
           </CardTitle>
           <CardDescription>
-            Configure chat and embedding models for this project. Embedding model changes are blocked when the project has processed documents; reindex or create a new project in that case.
+            Configure the chat provider and model for this project. The embedding model is fixed after project creation.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">Chat provider</span>
-              <Input value={llmProvider} onChange={(e) => setLlmProvider(e.target.value)} className="bg-background/50" placeholder="openai" />
+              <span className="mb-2 block text-sm font-medium text-foreground">Chat provider</span>
+              <Select
+                value={llmProvider}
+                onValueChange={handleProviderChange}
+                onOpenChange={(open) => { if (open) void ensureLlmOptionsLoaded(); }}
+              >
+                <SelectTrigger className="bg-background/50">
+                  <SelectValue placeholder={optionsLoading ? "Loading providers..." : "Select a provider"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {llmProviders.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>
+                  ))}
+                  {llmProvider && !llmProviders.some((p) => p.id === llmProvider) ? (
+                    <SelectItem value={llmProvider}>{llmProvider} (current)</SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
             </label>
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">Chat model</span>
-              <Input value={llmModel} onChange={(e) => setLlmModel(e.target.value)} className="bg-background/50" placeholder="gpt-4o-mini" />
+              <span className="mb-2 block text-sm font-medium text-foreground">Chat model</span>
+              <Select
+                value={llmModel}
+                onValueChange={setLlmModel}
+                onOpenChange={(open) => { if (open) void ensureLlmOptionsLoaded(); }}
+              >
+                <SelectTrigger className="bg-background/50">
+                  <SelectValue placeholder={optionsLoading ? "Loading models..." : "Select a model"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {modelOptions.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                  ))}
+                  {llmModel && !modelOptions.some((m) => m.id === llmModel) ? (
+                    <SelectItem value={llmModel}>{llmModel} (current)</SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
             </label>
           </div>
+
+          {optionsError ? (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {optionsError}
+            </div>
+          ) : null}
+
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-foreground">Embedding model</span>
-            <Select value={embeddingModel} onValueChange={setEmbeddingModel}>
+            <span className="mb-2 block text-sm font-medium text-foreground">Embedding model</span>
+            <Select value={embeddingModel} onValueChange={setEmbeddingModel} disabled>
               <SelectTrigger className="bg-background/50">
                 <SelectValue placeholder="Select an embedding model" />
               </SelectTrigger>
@@ -132,12 +250,13 @@ export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSetti
                 ) : null}
               </SelectContent>
             </Select>
+            <span className="block text-xs text-muted-foreground">Embedding model cannot be changed after project creation.</span>
           </label>
           {modelError ? (
             <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{modelError}</div>
           ) : null}
           <div className="flex justify-end">
-            <Button type="button" onClick={handleSaveModelConfig} disabled={isSaving} className="gap-2 rounded-xl">
+            <Button type="button" onClick={handleSaveModelConfig} disabled={isSaving || !llmProvider.trim() || !llmModel.trim() || !embeddingModel.trim()} className="gap-2 rounded-xl">
               <Save className="h-4 w-4" />
               {isSaving ? "Saving..." : modelSaved ? "Saved" : "Save model config"}
             </Button>
@@ -152,7 +271,7 @@ export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSetti
             Publishable key
           </CardTitle>
           <CardDescription>
-            Use this key for SDK or client-side project identification. Rotate it if the key may be exposed. Rotating invalidates the current key.
+            Use this key for SDK or client-side project identification. Regenerate it if the key may be exposed. Regenerating invalidates the current key.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -163,13 +282,28 @@ export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSetti
               className="flex h-10 w-full rounded-md border border-input bg-background/50 px-3 py-2 font-mono text-xs text-foreground sm:text-sm"
             />
             <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={handleCopy} className="gap-2 border-border/70 bg-background/40">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={handleCopy}
+                className="border-border/70 bg-background/40"
+                title={copied ? "Copied" : "Copy"}
+                aria-label={copied ? "Copied" : "Copy publishable key"}
+              >
                 <Copy className="h-4 w-4" />
-                {copied ? "Copied" : "Copy"}
               </Button>
-              <Button type="button" variant="outline" onClick={handleRegenerateKey} className="gap-2 border-border/70 bg-background/40" disabled={isRotating}>
-                <RefreshCw className="h-4 w-4" />
-                {isRotating ? "Rotating..." : "Rotate key"}
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={handleRegenerateKey}
+                className="border-border/70 bg-background/40"
+                disabled={isRegenerating}
+                title="Rotate key"
+                aria-label="Rotate key"
+              >
+                <RefreshCw className={`h-4 w-4 ${isRegenerating ? "animate-spin" : ""}`} />
               </Button>
             </div>
           </div>
@@ -205,6 +339,78 @@ export function ProjectSettingsPanel({ project, onProjectUpdated }: ProjectSetti
           </div>
         </CardContent>
       </Card>
+
+      <Card className="border-destructive/20 bg-card/45 backdrop-blur-sm">
+        <CardHeader>
+          <CardTitle className="text-lg">Project actions</CardTitle>
+          <CardDescription>
+            Pause a project to make it inactive, or delete it permanently.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleToggleActive}
+              disabled={isTogglingActive || isDeleting}
+              className="gap-2 border-border/70 bg-background/40"
+            >
+              {project.is_active ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              {isTogglingActive ? "Saving..." : project.is_active ? "Pause project" : "Resume project"}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => setConfirmDeleteOpen(true)}
+              disabled={isTogglingActive || isDeleting}
+              className="gap-2"
+            >
+              <Trash2 className="h-4 w-4" />
+              {isDeleting ? "Deleting..." : "Delete project"}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {project.is_active
+              ? "Pausing makes the project inactive without deleting its data."
+              : "This project is currently inactive. You can resume it or delete it permanently."}
+          </p>
+          {actionError ? (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {actionError}
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Dialog open={confirmDeleteOpen} onOpenChange={(open) => { if (!isDeleting) setConfirmDeleteOpen(open); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete project</DialogTitle>
+            <DialogDescription>
+              Delete <span className="font-medium text-foreground">{project.name}</span>? This permanently removes the project and its data.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmDeleteOpen(false)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleDeleteProject}
+              disabled={isDeleting}
+            >
+              {isDeleting ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

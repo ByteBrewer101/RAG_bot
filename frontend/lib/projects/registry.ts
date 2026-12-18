@@ -30,6 +30,13 @@ function toEntry(project: Project): ProjectRegistryEntry {
   };
 }
 
+export function sortProjects(entries: ProjectRegistryEntry[]): ProjectRegistryEntry[] {
+  return [...entries].sort((a, b) => {
+    if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
+    return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+  });
+}
+
 export function getProjectRegistry(tenantId: string): ProjectRegistryEntry[] {
   if (!isBrowser() || !tenantId) return [];
   try {
@@ -37,13 +44,14 @@ export function getProjectRegistry(tenantId: string): ProjectRegistryEntry[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
+    const entries = parsed.filter(
       (item): item is ProjectRegistryEntry =>
         !!item &&
         typeof item === "object" &&
         typeof (item as ProjectRegistryEntry).id === "string" &&
         typeof (item as ProjectRegistryEntry).name === "string",
     );
+    return sortProjects(entries);
   } catch {
     return [];
   }
@@ -59,9 +67,9 @@ export function upsertProjectInRegistry(tenantId: string, project: Project): Pro
   const nextEntry = toEntry(project);
   const idx = entries.findIndex((entry) => entry.id === project.id);
   const next = idx >= 0 ? entries.map((entry) => (entry.id === project.id ? nextEntry : entry)) : [nextEntry, ...entries];
-  next.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
-  setProjectRegistry(tenantId, next);
-  return next;
+  const sorted = sortProjects(next);
+  setProjectRegistry(tenantId, sorted);
+  return sorted;
 }
 
 export function removeProjectFromRegistry(tenantId: string, projectId: string): ProjectRegistryEntry[] {

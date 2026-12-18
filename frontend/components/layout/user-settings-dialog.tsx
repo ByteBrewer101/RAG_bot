@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,26 +47,27 @@ function SettingsRow({
   );
 }
 
+function getInitials(value: string) {
+  const parts = value.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
+}
+
 export function UserSettingsDialog({ open, onOpenChange }: UserSettingsDialogProps) {
   const { isLight, toggleTheme, setTheme } = useTheme();
-  const { settings, initials, updateProfile, updatePreferences, resetSettings } = useUserSettings();
-  const { isAuthenticated, logout } = useAuth();
-  const [draft, setDraft] = React.useState(settings);
+  const { settings, updatePreferences, resetSettings } = useUserSettings();
+  const { isAuthenticated, logout, session } = useAuth();
+
+  const user = session?.user;
+  const tenant = session?.tenant;
+  const displayName = isAuthenticated ? (user?.username || user?.email || "User") : settings.name;
+  const displayEmail = isAuthenticated ? (user?.email || "—") : settings.email;
+  const displayRole = isAuthenticated ? (user?.role || "member") : settings.role;
+  const initials = isAuthenticated ? getInitials(user?.username || user?.email || "U") : getInitials(settings.name);
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) setDraft(settings);
     onOpenChange(nextOpen);
-  };
-
-  const hasProfileChanges =
-    draft.name !== settings.name || draft.email !== settings.email || draft.role !== settings.role;
-
-  const handleSaveProfile = () => {
-    updateProfile({
-      name: draft.name.trim() || settings.name,
-      email: draft.email.trim() || settings.email,
-      role: draft.role.trim() || settings.role,
-    });
   };
 
   const handleLogout = () => {
@@ -85,9 +87,9 @@ export function UserSettingsDialog({ open, onOpenChange }: UserSettingsDialogPro
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0 space-y-1">
-                <DialogTitle className="truncate text-xl">{settings.name}</DialogTitle>
+                <DialogTitle className="truncate text-xl">{displayName}</DialogTitle>
                 <DialogDescription className="truncate">
-                  {settings.email} · {settings.role}
+                  {displayEmail} · {displayRole}
                 </DialogDescription>
               </div>
             </div>
@@ -108,61 +110,37 @@ export function UserSettingsDialog({ open, onOpenChange }: UserSettingsDialogPro
               </TabsList>
 
               <TabsContent value="profile" className="mt-5 space-y-5">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2 sm:col-span-2">
-                    <Label htmlFor="user-name">Display name</Label>
-                    <Input
-                      id="user-name"
-                      value={draft.name}
-                      onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                      className="bg-background/50"
-                      placeholder="Your name"
-                    />
+                {isAuthenticated && user ? (
+                  <>
+                    <div className="rounded-xl border border-border/60 bg-background/30 p-4 space-y-3">
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Account</p>
+                        <p className="text-sm font-medium text-foreground">{user.username || "—"}</p>
+                        <p className="text-sm text-muted-foreground">{user.email}</p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Badge variant="secondary" className="rounded-full capitalize">{user.role}</Badge>
+                        {user.is_active ? <Badge variant="outline" className="rounded-full">Active</Badge> : <Badge variant="destructive" className="rounded-full">Inactive</Badge>}
+                        {user.email_verified ? <Badge variant="outline" className="rounded-full">Verified</Badge> : null}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-border/60 bg-background/30 p-4 space-y-2">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Workspace</p>
+                      <div className="flex items-center justify-between gap-4 text-sm">
+                        <span className="text-muted-foreground">Tenant</span>
+                        <span className="font-medium text-foreground">{tenant?.name ?? "—"}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 text-sm">
+                        <span className="text-muted-foreground">Subdomain</span>
+                        <span className="font-medium text-foreground">{tenant?.subdomain ?? "—"}</span>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="rounded-xl border border-border/60 bg-background/30 p-4 text-sm text-muted-foreground">
+                    No account data available.
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="user-email">Email</Label>
-                    <Input
-                      id="user-email"
-                      type="email"
-                      value={draft.email}
-                      onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))}
-                      className="bg-background/50"
-                      placeholder="you@example.com"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="user-role">Role / title</Label>
-                    <Input
-                      id="user-role"
-                      value={draft.role}
-                      onChange={(e) => setDraft((d) => ({ ...d, role: e.target.value }))}
-                      className="bg-background/50"
-                      placeholder="Workspace Admin"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-col-reverse gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-xs text-muted-foreground">
-                    Demo profile settings are saved locally in this browser.
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      onClick={() => setDraft(settings)}
-                      disabled={!hasProfileChanges}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      onClick={handleSaveProfile}
-                      disabled={!hasProfileChanges}
-                      className=""
-                    >
-                      Save profile
-                    </Button>
-                  </div>
-                </div>
+                )}
               </TabsContent>
 
               <TabsContent value="appearance" className="mt-5 space-y-4">

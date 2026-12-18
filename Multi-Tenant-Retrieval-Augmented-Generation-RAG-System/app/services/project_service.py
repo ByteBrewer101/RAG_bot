@@ -200,6 +200,20 @@ class ProjectService:
         db.refresh(project)
         return project
 
+    def delete_project(
+        self,
+        db: Session,
+        project_id: str,
+        tenant_id: str,
+    ) -> None:
+        """
+        Delete a project and ORM-cascaded related records (documents/chunks).
+        """
+        project = self.get_project_or_404(db, project_id, tenant_id)
+        db.delete(project)
+        db.commit()
+        logger.info("Project deleted: %s for tenant %s", project_id, tenant_id)
+
     def get_project_by_publishable_key(
         self,
         db: Session,

@@ -11,9 +11,19 @@ from dataclasses import dataclass
 import openai
 import anthropic
 import httpx
+from google import genai
+from google.genai import types as genai_types
 from app.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _parse_csv_models(value: Optional[str], fallback: List[str]) -> List[str]:
+    """Parse a comma-separated model list from config, with fallback."""
+    if not value:
+        return fallback
+    models = [m.strip() for m in value.split(",") if m.strip()]
+    return models or fallback
 
 
 @dataclass
@@ -134,13 +144,10 @@ class OpenAIProvider(BaseLLMProvider):
     
     def get_available_models(self) -> List[str]:
         """Get list of available OpenAI models"""
-        return [
-            "gpt-3.5-turbo",
-            "gpt-3.5-turbo-16k",
-            "gpt-4",
-            "gpt-4-32k",
-            "gpt-4-turbo-preview"
-        ]
+        return _parse_csv_models(
+            getattr(settings, "openai_models", None),
+            ["gpt-3.5-turbo", "gpt-3.5-turbo-16k", "gpt-4", "gpt-4-32k", "gpt-4-turbo-preview"],
+        )
 
 
 class AnthropicProvider(BaseLLMProvider):
@@ -235,11 +242,129 @@ class AnthropicProvider(BaseLLMProvider):
     
     def get_available_models(self) -> List[str]:
         """Get list of available Anthropic models"""
-        return [
-            "claude-3-sonnet-20240229",
-            "claude-3-opus-20240229",
-            "claude-3-haiku-20240307"
-        ]
+        return _parse_csv_models(
+            getattr(settings, "anthropic_models", None),
+            ["claude-3-sonnet-20240229", "claude-3-opus-20240229", "claude-3-haiku-20240307"],
+        )
+
+
+class GoogleProvider(BaseLLMProvider):
+    """Google Gemini API provider"""
+
+    def __init__(self, api_key: str):
+        self.client = genai.Client(api_key=api_key)
+        self.provider_name = "google"
+
+    def _build_contents_and_system(
+        self, messages: List[Dict[str, str]]
+    ) -> tuple[List[genai_types.Content], Optional[str]]:
+        """Convert OpenAI-style messages to Gemini contents + system instruction."""
+        system_parts: List[str] = []
+        contents: List[genai_types.Content] = []
+
+        for msg in messages:
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            if role == "system":
+                if content:
+                    system_parts.append(content)
+                continue
+
+            gemini_role = "model" if role == "assistant" else "user"
+            contents.append(
+                genai_types.Content(
+                    role=gemini_role,
+                    parts=[genai_types.Part.from_text(text=content)],
+                )
+            )
+
+        system_instruction = "\n\n".join(system_parts) if system_parts else None
+        return contents, system_instruction
+
+    async def generate_response(
+        self,
+        messages: List[Dict[str, str]],
+        model: str = "gemini-3.5-flash-lite",
+        temperature: float = 0.7,
+        max_tokens: int = 1000,
+        **kwargs
+    ) -> LLMResponse:
+        """Generate response using Google Gemini API"""
+        try:
+            contents, system_instruction = self._build_contents_and_system(messages)
+            config = genai_types.GenerateContentConfig(
+                temperature=temperature,
+                max_output_tokens=max_tokens,
+                system_instruction=system_instruction,
+            )
+            response = await self.client.aio.models.generate_content(
+                model=model,
+                contents=contents,
+                config=config,
+            )
+
+            usage_meta = getattr(response, "usage_metadata", None)
+            prompt_tokens = int(getattr(usage_meta, "prompt_token_count", 0) or 0)
+            completion_tokens = int(getattr(usage_meta, "candidates_token_count", 0) or 0)
+            total_tokens = int(getattr(usage_meta, "total_token_count", 0) or 0)
+            if total_tokens == 0:
+                total_tokens = prompt_tokens + completion_tokens
+
+            finish_reason = None
+            candidates = getattr(response, "candidates", None) or []
+            if candidates:
+                finish_reason = getattr(candidates[0], "finish_reason", None)
+                if finish_reason is not None and not isinstance(finish_reason, str):
+                    finish_reason = str(finish_reason)
+
+            return LLMResponse(
+                content=response.text or "",
+                usage={
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                    "total_tokens": total_tokens,
+                },
+                model=getattr(response, "model_version", None) or model,
+                provider=self.provider_name,
+                finish_reason=finish_reason or "stop",
+                metadata={"response_id": getattr(response, "response_id", None)},
+            )
+        except Exception as e:
+            logger.error(f"Gemini API error: {e}")
+            raise
+
+    async def generate_stream(
+        self,
+        messages: List[Dict[str, str]],
+        model: str = "gemini-3.5-flash-lite",
+        temperature: float = 0.7,
+        max_tokens: int = 1000,
+        **kwargs
+    ) -> AsyncGenerator[str, None]:
+        """Generate streaming response using Google Gemini API"""
+        try:
+            contents, system_instruction = self._build_contents_and_system(messages)
+            config = genai_types.GenerateContentConfig(
+                temperature=temperature,
+                max_output_tokens=max_tokens,
+                system_instruction=system_instruction,
+            )
+            stream = await self.client.aio.models.generate_content_stream(
+                model=model,
+                contents=contents,
+                config=config,
+            )
+            async for chunk in stream:
+                text = getattr(chunk, "text", None)
+                if text:
+                    yield text
+        except Exception as e:
+            logger.error(f"Gemini streaming error: {e}")
+            raise
+
+    def get_available_models(self) -> List[str]:
+        """Get list of available Google Gemini models"""
+        return _parse_csv_models(getattr(settings, "google_models", None), ["gemini-3.5-flash-lite"])
 
 
 class LocalLLMProvider(BaseLLMProvider):
@@ -261,7 +386,18 @@ class LocalLLMProvider(BaseLLMProvider):
 
     def get_available_models(self) -> List[str]:
         """Get list of available local models"""
-        return [self.model, "llama3.2"]
+        configured = _parse_csv_models(getattr(settings, "local_models", None), [self.model or "llama3.2"])
+        # Ensure the configured default local model is present.
+        if self.model and self.model not in configured:
+            configured.insert(0, self.model)
+        # Deduplicate while preserving order.
+        seen = set()
+        out: List[str] = []
+        for m in configured:
+            if m not in seen:
+                seen.add(m)
+                out.append(m)
+        return out or [self.model or "llama3.2"]
 
     def _build_ollama_payload(
         self,
@@ -387,10 +523,19 @@ class LLMService:
         if settings.anthropic_api_key:
             self.providers["anthropic"] = AnthropicProvider(settings.anthropic_api_key)
             logger.info("Anthropic provider initialized")
+
+        # Initialize Google Gemini provider
+        if settings.gemini_api_key:
+            self.providers["google"] = GoogleProvider(settings.gemini_api_key)
+            logger.info("Google Gemini provider initialized")
         
-        # Initialize local provider (placeholder)
-        self.providers["local"] = LocalLLMProvider()
-        logger.info("Local provider initialized (placeholder)")
+        # Initialize local provider only in development/dev environments
+        env = (getattr(settings, "app_env", "development") or "development").lower()
+        if env in ("dev", "development", "local"):
+            self.providers["local"] = LocalLLMProvider()
+            logger.info("Local provider initialized (Ollama) - dev mode")
+        else:
+            logger.info("Local provider (Ollama) disabled in %s mode", settings.app_env)
     
     def get_provider(self, provider_name: str) -> BaseLLMProvider:
         """Get LLM provider by name"""

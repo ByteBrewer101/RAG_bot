@@ -1,0 +1,109 @@
+# Render Blueprint for the Convox RAG backend.
+# Deploy: connect this repo in Render, then use "Blueprint" deploy.
+# Notes:
+# - Render cannot run docker-compose. This deploys the backend as a Docker web service.
+# - Qdrant is deployed here as a private Docker service. For production, consider Qdrant Cloud.
+# - After deploy, set NEXT_PUBLIC_API_URL in your frontend (Vercel or the compose frontend) to this service URL.
+
+services:
+  - type: web
+    name: convox-backend
+    runtime: docker
+    rootDir: Multi-Tenant-Retrieval-Augmented-Generation-RAG-System
+    dockerfilePath: ./Dockerfile.backend
+    healthCheckPath: /health
+    plan: starter
+    envVars:
+      - key: APP_NAME
+        value: Multi-Tenant RAG System
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: LOG_FORMAT
+        value: json
+
+      - key: DATABASE_URL
+        fromDatabase:
+          name: convox-postgres
+          property: connectionString
+
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: convox-redis
+          property: connectionString
+
+      - key: QDRANT_HOST
+        fromService:
+          type: pserv
+          name: convox-qdrant
+          property: host
+      - key: QDRANT_PORT
+        value: "6333"
+      - key: QDRANT_API_KEY
+        value: ""
+
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: JWT_EXPIRE_MINUTES
+        value: "30"
+
+      # Set these in the Render dashboard (secrets)
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DEFAULT_LLM_PROVIDER
+        value: openai
+
+      - key: EMBEDDING_MODEL
+        value: sentence-transformers/all-MiniLM-L6-v2
+      - key: EMBEDDING_DIMENSION
+        value: "384"
+      - key: RAG_MIN_RELEVANCE_SCORE
+        value: "0.2"
+
+      - key: UNLIMITED
+        value: "false"
+      - key: PROJECT_QUERY_LIMIT
+        value: "30"
+
+      - key: MAX_FILE_SIZE_MB
+        value: "10"
+      - key: UPLOAD_DIR
+        value: /app/uploads
+      - key: ALLOWED_FILE_TYPES
+        value: pdf,txt,docx
+
+      # Set to your frontend URL(s), comma-separated (e.g. https://your-app.vercel.app)
+      - key: ALLOWED_HOSTS
+        sync: false
+
+  - type: keyvalue
+    name: convox-redis
+    plan: starter
+    ipAllowList: []
+
+  - type: pserv
+    name: convox-qdrant
+    runtime: image
+    image:
+      url: qdrant/qdrant:v1.15.1
+    plan: starter
+    disk:
+      name: qdrant-data
+      mountPath: /qdrant/storage
+      sizeGB: 10
+
+databases:
+  - name: convox-postgres
+    plan: starter
+    databaseName: multi_tenant_rag
+    user: convox

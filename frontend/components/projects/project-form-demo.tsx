@@ -19,21 +19,27 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getApiErrorMessage } from "@/lib/api/client";
+import { llmApi } from "@/lib/api/llm";
 import { projectsApi } from "@/lib/api/projects";
 import { upsertProjectInRegistry } from "@/lib/projects/registry";
 import { useAuth } from "@/components/providers/auth-provider";
+import type { LLMProviderOption } from "@/types/llm";
 import type { Project } from "@/types/project";
-
-const LLM_PROVIDERS = [
-  { value: "openai", label: "OpenAI" },
-  { value: "anthropic", label: "Anthropic" },
-  { value: "local", label: "Local / Ollama" },
-];
 
 const EMBEDDING_MODELS = [
   { value: "sentence-transformers/all-MiniLM-L6-v2", label: "all-MiniLM-L6-v2 (384d, fast)" },
   { value: "sentence-transformers/all-mpnet-base-v2", label: "all-mpnet-base-v2 (768d, quality)" },
   { value: "sentence-transformers/multi-qa-MiniLM-L6-cos-v1", label: "multi-qa-MiniLM-L6-cos-v1 (384d, QA)" },
+];
+
+const FALLBACK_PROVIDERS: LLMProviderOption[] = [
+  {
+    id: "openai",
+    label: "OpenAI",
+    available: true,
+    default_model: "gpt-3.5-turbo",
+    models: [{ id: "gpt-3.5-turbo", label: "gpt-3.5-turbo" }],
+  },
 ];
 
 type CreateProjectDialogProps = {
@@ -47,6 +53,9 @@ export function CreateProjectDialog({ onCreated, triggerClassName, trigger }: Cr
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
+  const [llmProviders, setLlmProviders] = React.useState<LLMProviderOption[]>([]);
+  const [optionsLoading, setOptionsLoading] = React.useState(false);
+  const [optionsError, setOptionsError] = React.useState<string | null>(null);
   const [llmProvider, setLlmProvider] = React.useState("openai");
   const [llmModel, setLlmModel] = React.useState("gpt-3.5-turbo");
   const [embeddingModel, setEmbeddingModel] = React.useState("sentence-transformers/all-MiniLM-L6-v2");
@@ -56,17 +65,78 @@ export function CreateProjectDialog({ onCreated, triggerClassName, trigger }: Cr
   const reset = React.useCallback(() => {
     setName("");
     setDescription("");
-    setLlmProvider("openai");
-    setLlmModel("gpt-3.5-turbo");
+    const providers = llmProviders.length > 0 ? llmProviders : FALLBACK_PROVIDERS;
+    const defaultProvider = providers[0];
+    setLlmProvider(defaultProvider?.id ?? "openai");
+    setLlmModel(defaultProvider?.default_model ?? "gpt-3.5-turbo");
     setEmbeddingModel("sentence-transformers/all-MiniLM-L6-v2");
     setError(null);
     setIsSubmitting(false);
-  }, []);
+  }, [llmProviders]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    async function loadOptions() {
+      setOptionsLoading(true);
+      setOptionsError(null);
+      try {
+        const res = await llmApi.getOptionsCached();
+        if (cancelled) return;
+        const providers = res.providers ?? [];
+        setLlmProviders(providers);
+        if (providers.length > 0) {
+          setLlmProvider((current) => {
+            const selected = providers.find((p) => p.id === current) ?? providers[0];
+            setLlmModel((currentModel) => {
+              if (selected.models.some((m) => m.id === currentModel)) return currentModel;
+              return selected.default_model || selected.models[0]?.id || "";
+            });
+            return selected.id;
+          });
+        } else {
+          setOptionsError("No LLM providers are available. Configure a provider API key on the backend.");
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setOptionsError(getApiErrorMessage(err, "Failed to load LLM provider options."));
+        setLlmProviders([]);
+      } finally {
+        if (!cancelled) setOptionsLoading(false);
+      }
+    }
+    void loadOptions();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
-    if (!nextOpen) reset();
+    if (!nextOpen) {
+      setName("");
+      setDescription("");
+      setError(null);
+      setIsSubmitting(false);
+      // Keep loaded provider options; reset selections to defaults.
+      const providers = llmProviders.length > 0 ? llmProviders : FALLBACK_PROVIDERS;
+      const defaultProvider = providers[0];
+      setLlmProvider(defaultProvider?.id ?? "openai");
+      setLlmModel(defaultProvider?.default_model ?? "gpt-3.5-turbo");
+      setEmbeddingModel("sentence-transformers/all-MiniLM-L6-v2");
+    }
   }
+
+  function handleProviderChange(providerId: string) {
+    setLlmProvider(providerId);
+    const provider = llmProviders.find((p) => p.id === providerId);
+    if (provider) {
+      setLlmModel(provider.default_model || provider.models[0]?.id || "");
+    }
+  }
+
+  const selectedProvider = llmProviders.find((p) => p.id === llmProvider);
+  const modelOptions = selectedProvider?.models ?? [];
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -119,7 +189,7 @@ export function CreateProjectDialog({ onCreated, triggerClassName, trigger }: Cr
         </DialogDescription>
         <form onSubmit={onSubmit} className="mt-2 space-y-4">
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-foreground">Project name</span>
+            <span className="mb-2 block text-sm font-medium text-foreground">Project name</span>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -131,7 +201,7 @@ export function CreateProjectDialog({ onCreated, triggerClassName, trigger }: Cr
             />
           </label>
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-foreground">Description <span className="font-normal text-muted-foreground">(optional)</span></span>
+            <span className="mb-2 block text-sm font-medium text-foreground">Description <span className="font-normal text-muted-foreground">(optional)</span></span>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -143,32 +213,41 @@ export function CreateProjectDialog({ onCreated, triggerClassName, trigger }: Cr
 
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">Chat provider</span>
-              <Select value={llmProvider} onValueChange={setLlmProvider}>
+              <span className="mb-2 block text-sm font-medium text-foreground">Chat provider</span>
+              <Select value={llmProvider} onValueChange={handleProviderChange} disabled={optionsLoading || llmProviders.length === 0}>
                 <SelectTrigger className="bg-background/50">
-                  <SelectValue placeholder="Select a provider" />
+                  <SelectValue placeholder={optionsLoading ? "Loading providers..." : "Select a provider"} />
                 </SelectTrigger>
                 <SelectContent>
-                  {LLM_PROVIDERS.map((p) => (
-                    <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+                  {llmProviders.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </label>
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">Chat model</span>
-              <Input
-                value={llmModel}
-                onChange={(e) => setLlmModel(e.target.value)}
-                placeholder="e.g. gpt-4o-mini"
-                className="bg-background/50"
-                required
-              />
+              <span className="mb-2 block text-sm font-medium text-foreground">Chat model</span>
+              <Select value={llmModel} onValueChange={setLlmModel} disabled={optionsLoading || modelOptions.length === 0}>
+                <SelectTrigger className="bg-background/50">
+                  <SelectValue placeholder={optionsLoading ? "Loading models..." : "Select a model"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {modelOptions.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           </div>
 
+          {optionsError ? (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {optionsError}
+            </div>
+          ) : null}
+
           <label className="block space-y-1.5">
-            <span className="text-sm font-medium text-foreground">Embedding model</span>
+            <span className="mb-2 block text-sm font-medium text-foreground">Embedding model</span>
             <Select value={embeddingModel} onValueChange={setEmbeddingModel}>
               <SelectTrigger className="bg-background/50">
                 <SelectValue placeholder="Select an embedding model" />
@@ -192,7 +271,7 @@ export function CreateProjectDialog({ onCreated, triggerClassName, trigger }: Cr
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} className="border-border/70 bg-background/40" disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting} className="rounded-xl">
+            <Button type="submit" disabled={isSubmitting || optionsLoading || llmProviders.length === 0} className="rounded-xl">
               {isSubmitting ? "Creating..." : "Create project"}
             </Button>
           </div>

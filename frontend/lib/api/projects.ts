@@ -50,6 +50,13 @@ export const projectsApi = {
     });
   },
 
+  delete(projectId: string) {
+    return apiRequest<{ message: string }>(`/api/v1/projects/${encodeURIComponent(projectId)}`, {
+      method: "DELETE",
+      auth: true,
+    });
+  },
+
   getUsage(projectId: string, params?: { bucket?: "hour" | "day"; days?: number }) {
     const search = new URLSearchParams();
     if (params?.bucket) search.set("bucket", params.bucket);

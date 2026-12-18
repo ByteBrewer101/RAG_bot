@@ -25,8 +25,6 @@ import app.services.usage_service as usage_service
 
 logger = logging.getLogger(__name__)
 
-OUT_OF_CONTEXT_MESSAGE = "this conversation is out of context for me"
-
 router = APIRouter(prefix="/queries", tags=["Queries & RAG"])
 
 
@@ -212,79 +210,8 @@ async def generate_rag_response_stream(
             allowed = {str(doc_id) for doc_id in rag_request.document_ids}
             search_results = [r for r in search_results if str(r.get("document_id")) in allowed]
         
-        # Short-circuit when retrieval is empty or only vaguely relevant.
-        top_score = max((float(r.get("score", 0.0) or 0.0) for r in search_results), default=0.0)
         llm_provider = rag_request.llm_provider or project.llm_provider
         llm_model = rag_request.llm_model or project.llm_model
-        if not search_results or top_score < settings.rag_min_relevance_score:
-            logger.info(
-                "Streaming RAG query out of context for user %s (%s): top_score=%s floor=%s",
-                ctx.user.email, ctx.auth_type, top_score, settings.rag_min_relevance_score,
-            )
-
-            # Count as a successfully answered query (completed response).
-            try:
-                ooc_query = Query(
-                    tenant_id=ctx.tenant.id,
-                    user_id=ctx.user.id,
-                    project_id=project.id,
-                    query_text=rag_request.query,
-                    query_type="rag",
-                    processing_time_ms=0.0,
-                    status="completed",
-                    retrieved_chunks_count=0,
-                    retrieved_documents=[],
-                    similarity_threshold=rag_request.score_threshold,
-                    llm_provider=llm_provider,
-                    llm_model=llm_model,
-                    input_tokens=0,
-                    output_tokens=0,
-                    total_tokens=0,
-                    estimated_cost=0.0,
-                    session_id=rag_request.session_id,
-                    conversation_turn=rag_request.conversation_turn,
-                    query_metadata={
-                        "source": "console_stream" if ctx.auth_type == "jwt" else "publishable_key_stream",
-                        "project_id": str(project.id),
-                        "out_of_context": True,
-                        "top_retrieval_score": top_score,
-                        "relevance_floor": settings.rag_min_relevance_score,
-                    },
-                )
-                db.add(ooc_query)
-                db.commit()
-                db.refresh(ooc_query)
-                db.add(
-                    QueryResponseModel(
-                        query_id=ooc_query.id,
-                        response_text=OUT_OF_CONTEXT_MESSAGE,
-                        response_format="text",
-                        context_used="",
-                        context_chunks=[],
-                        confidence_score=0.0,
-                        source_attribution=[],
-                        contains_citations=False,
-                        fact_checked=False,
-                    )
-                )
-                db.commit()
-            except Exception:
-                db.rollback()
-                logger.error("Failed to persist out-of-context stream query usage", exc_info=True)
-
-            async def out_of_context_stream():
-                yield f"data: {OUT_OF_CONTEXT_MESSAGE}\n\n"
-                yield "data: [DONE]\n\n"
-
-            return StreamingResponse(
-                out_of_context_stream(),
-                media_type="text/plain",
-                headers={
-                    "Cache-Control": "no-cache",
-                    "Connection": "keep-alive",
-                    "Content-Type": "text/plain; charset=utf-8"
-                }
-            )
 
         # Format context documents
         context_documents = [

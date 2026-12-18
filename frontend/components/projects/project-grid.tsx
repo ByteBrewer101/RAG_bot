@@ -1,4 +1,4 @@
-import { ProjectCard } from "@/components/projects/project-card";
+﻿import { ProjectCard } from "@/components/projects/project-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { ProjectRegistryEntry } from "@/lib/projects/registry";
@@ -7,9 +7,11 @@ type ProjectGridProps = {
   projects: ProjectRegistryEntry[];
   className?: string;
   isLoading?: boolean;
+  onToggleActive?: (project: ProjectRegistryEntry) => Promise<void> | void;
+  onDelete?: (project: ProjectRegistryEntry) => Promise<void> | void;
 };
 
-export function ProjectGrid({ projects, className, isLoading }: ProjectGridProps) {
+export function ProjectGrid({ projects, className, isLoading, onToggleActive, onDelete }: ProjectGridProps) {
   if (isLoading) {
     return (
       <section className={cn("grid gap-4 md:grid-cols-2 xl:grid-cols-3", className)}>
@@ -34,7 +36,12 @@ export function ProjectGrid({ projects, className, isLoading }: ProjectGridProps
   return (
     <section className={cn("grid gap-4 md:grid-cols-2 xl:grid-cols-3", className)}>
       {projects.map((project) => (
-        <ProjectCard key={project.id} project={project} />
+        <ProjectCard
+          key={project.id}
+          project={project}
+          onToggleActive={onToggleActive}
+          onDelete={onDelete}
+        />
       ))}
     </section>
   );

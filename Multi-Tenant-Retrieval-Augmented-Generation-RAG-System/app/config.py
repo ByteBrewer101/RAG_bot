@@ -14,10 +14,11 @@ class Settings(BaseSettings):
     app_name: str = Field(default="Multi-Tenant RAG System", env="APP_NAME")
     app_version: str = Field(default="1.0.0", env="APP_VERSION")
     debug: bool = Field(default=False, env="DEBUG")
+    app_env: str = Field(default="development", env="APP_ENV")
     
     # Database Configuration
     database_url: str = Field(env="DATABASE_URL")
-    redis_url: str = Field(env="REDIS_URL")
+    redis_url: Optional[str] = Field(default=None, env="REDIS_URL")
     
     # Qdrant Configuration
     qdrant_host: str = Field(default="localhost", env="QDRANT_HOST")
@@ -32,7 +33,26 @@ class Settings(BaseSettings):
     # LLM Configuration
     openai_api_key: Optional[str] = Field(default=None, env="OPENAI_API_KEY")
     anthropic_api_key: Optional[str] = Field(default=None, env="ANTHROPIC_API_KEY")
+    gemini_api_key: Optional[str] = Field(default=None, env="GEMINI_API_KEY")
     default_llm_provider: str = Field(default="openai", env="DEFAULT_LLM_PROVIDER")
+
+    # LLM model catalogs (comma-separated). Only these models are selectable/exposed.
+    openai_models: str = Field(
+        default="gpt-3.5-turbo,gpt-3.5-turbo-16k,gpt-4,gpt-4-32k,gpt-4-turbo-preview",
+        env="OPENAI_MODELS",
+    )
+    anthropic_models: str = Field(
+        default="claude-3-sonnet-20240229,claude-3-opus-20240229,claude-3-haiku-20240307",
+        env="ANTHROPIC_MODELS",
+    )
+    google_models: str = Field(
+        default="gemini-3.5-flash-lite",
+        env="GOOGLE_MODELS",
+    )
+    local_models: str = Field(
+        default="llama3.2",
+        env="LOCAL_MODELS",
+    )
     
     # Embedding Configuration
     embedding_model: str = Field(

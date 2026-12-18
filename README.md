@@ -16,9 +16,9 @@ Convox is a production-oriented, multi-tenant Retrieval-Augmented Generation (RA
 - **Frontend:** React.js, TypeScript
 - **Backend:** Python, FastAPI
 - **AI / LLM:** LangChain
-- **Vector Search:** [Your vector database]
-- **Database:** [Your database]
-- **Authentication:** [Your authentication implementation]
+- **Vector Search:** Qudrant
+- **Database:** PostgreSQL
+- **Authentication:** JWT
 
 ## ⚙️ Core Workflow
 
@@ -33,7 +33,7 @@ Convox is a production-oriented, multi-tenant Retrieval-Augmented Generation (RA
 
 ```bash
 # Clone the repository
-git clone YOUR_REPOSITORY_URL
+git clone https://github.com/ByteBrewer101/RAG_bot.git
 
 # Navigate to the project
 cd convox
